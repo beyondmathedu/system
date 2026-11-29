@@ -46,10 +46,15 @@ function studentIdFromBillToCode(code, set) {
   return null;
 }
 
+// NOTE: keep in sync with src/lib/zohoTuitionLine.ts (this script runs under
+// plain node, which cannot import .ts). "學費" wording = tuition (補交學費 etc).
 function isTuitionLineItem(li) {
   const text = [li.item_name, li.name, li.description].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ").toLowerCase();
+  if (/文具|stationery|notebook|exercise\s*book|text\s*book|教材|課本|練習簿/.test(text)) return false;
   if (text.includes("math course")) return true;
-  return /\bf\.?\s*[1-6]\b/.test(text);
+  if (/\bf\.?\s*[1-6]\b/.test(text)) return true;
+  if (/\bp\.?\s*[1-6]\b/.test(text)) return true;
+  return /學費/.test(text) || /tuition/i.test(text);
 }
 
 function monthFromText(text) {

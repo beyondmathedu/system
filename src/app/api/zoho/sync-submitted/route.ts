@@ -12,6 +12,11 @@ import {
   resolveFeeMonthFromZohoLine,
   zohoLineItemDescriptionText,
 } from "@/lib/zohoFeeMonthParse";
+import {
+  isTopUpTuitionLineItem,
+  isTuitionLineItem as isTuitionLineItemLib,
+  resolveTopUpLessonCount,
+} from "@/lib/zohoTuitionLine";
 import { buildZohoSyncWindow } from "@/lib/zohoSyncWindow";
 import { getZohoAccessTokenCached } from "@/lib/zohoAccessToken";
 import {
@@ -142,11 +147,12 @@ function lineItemDescriptionText(li: Record<string, unknown>): string {
   return zohoLineItemDescriptionText(li);
 }
 
-/** F.1–F.6 / P.1–P.6 課程行（含 "Math Course"）；排除文具。 */
+/**
+ * F.1–F.6 / P.1–P.6 課程行（含 "Math Course"）＋「學費」字眼行（補交學費）；
+ * 排除文具。詳見 @/lib/zohoTuitionLine。
+ */
 function isTuitionLineItem(li: Record<string, unknown>): boolean {
-  const text = lineItemDescriptionText(li).toLowerCase();
-  if (text.includes("math course")) return true;
-  return /\bf\.?\s*[1-6]\b/.test(text) || /\bp\.?\s*[1-6]\b/.test(text);
+  return isTuitionLineItemLib(li);
 }
 
 function tuitionLineGrossFromItems(
@@ -661,24 +667,37 @@ export async function POST(request: Request) {
           continue;
         }
         // Month ONLY from Item & Description (or receipt notes) — never receipt date.
-        const month = resolveFeeMonthFromZohoLine({
+        let month = resolveFeeMonthFromZohoLine({
           lineItem: liRec,
           receiptNotes,
         });
-        if (!month) {
+        // 補交學費行冇月份（item 名淨係「補交學費」）→ 用收據日期月份。
+        // 補交通常就係交當月／上月欠費，收據日期係最合理嘅歸屬。
+        if (month == null && isTopUpTuitionLineItem(liRec)) {
+          month = receiptMonthFallback;
+        }
+        if (month == null) {
           skippedNoMonthLineItems += 1;
           continue;
         }
         parsedMonthLineItems += 1;
-        const lessonCount = lineItemLessonCountWithFallback(liRec, receiptNotes);
         // Tuition Paid = Zoho Amount column (not receipt Total / discount allocation).
         const gross = lineItemGrossHkd(liRec);
         const net = lineItemNetHkd(liRec);
-        if (lessonCount <= 0 && gross <= 0 && net <= 0) {
+        // 補交學費行嘅 quantity 係「一筆補交」唔係堂數 → 由收據備註推堂數。
+        const lessonCount = isTopUpTuitionLineItem(liRec)
+          ? resolveTopUpLessonCount({
+              receiptNotes,
+              month,
+              fallbackQty: lineItemLessonCount(liRec),
+            })
+          : lineItemLessonCountWithFallback(liRec, receiptNotes);
+        const lessons = lessonCount ?? 0;
+        if (lessons <= 0 && gross <= 0 && net <= 0) {
           skippedZeroQuantity += 1;
           continue;
         }
-        parsed.push({ month, lessonCount, gross, net });
+        parsed.push({ month, lessonCount: lessons, gross, net });
         zohoMatchedKeys.add(`${studentId}:${month}`);
       }
 
