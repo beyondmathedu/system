@@ -874,7 +874,7 @@ function loadFeeYearCoreCached(sheetYear: number): Promise<FeeRecordYearCore> {
   const y = Math.floor(sheetYear);
   return unstable_cache(
     () => loadFeeYearCoreUncached(y),
-    ["fee-year-core-v3", String(y)],
+    ["fee-year-core-v4", String(y)],
     { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.feeRecord, tags: [SCHEDULE_CACHE_TAG_FEE_RECORD] },
   )();
 }
@@ -891,7 +891,7 @@ function loadFeeMonthPartCached(sheetYear: number, sheetMonth: number): Promise<
         yearCore.students.map((s) => s.id),
       );
     },
-    ["fee-month-rows-v3", String(y), String(m)],
+    ["fee-month-rows-v4", String(y), String(m)],
     { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.feeRecord, tags: [SCHEDULE_CACHE_TAG_FEE_RECORD] },
   )();
 }
