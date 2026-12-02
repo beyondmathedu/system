@@ -1,0 +1,1231 @@
+{
+  "year": 2026,
+  "month": null,
+  "checkedStudents": 300,
+  "studentsWithAttendance": 283,
+  "totalTrueKeys": 5076,
+  "totalVisibleRows": 10031,
+  "totalMarkedVisible": 5076,
+  "countsByType": {
+    "Regular": {
+      "rows": 6958,
+      "marked": 3663
+    },
+    "Extra": {
+      "rows": 171,
+      "marked": 169
+    },
+    "Reschedule": {
+      "rows": 1292,
+      "marked": 1244
+    },
+    "Cancelled": {
+      "rows": 1291,
+      "marked": 0
+    },
+    "Pending": {
+      "rows": 319,
+      "marked": 0
+    }
+  },
+  "keyShapeCounts": {
+    "reschedule": 1216,
+    "regular_dated": 3694,
+    "extra": 198,
+    "bare_date": 7,
+    "regular_legacy_id": 1
+  },
+  "trueKeyShapeCounts": {
+    "reschedule": 1215,
+    "regular_dated": 3663,
+    "extra": 198
+  },
+  "issueCounts": {
+    "pre_fix_ui_would_miss_tick": 169
+  },
+  "issues": [
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-09",
+      "lessonType": "Extra",
+      "detail": "L1 01:00 PM 待定 key=extra:1783574288833 rule=ex:1783574288833"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-09",
+      "lessonType": "Extra",
+      "detail": "L2 02:30 PM 待定 key=extra:1783574302918 rule=ex:1783574302918"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-16",
+      "lessonType": "Extra",
+      "detail": "L3 01:00 PM 待定 key=extra:1783574757153 rule=ex:1783574757153"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-16",
+      "lessonType": "Extra",
+      "detail": "L4 02:30 PM 待定 key=extra:1783574766170 rule=ex:1783574766170"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1783574899418 rule=ex:1783574899418"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1783574899418-2 rule=ex:1783574899418-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-20",
+      "lessonType": "Extra",
+      "detail": "L3 01:00 PM 待定 key=extra:1783574913279 rule=ex:1783574913279"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-20",
+      "lessonType": "Extra",
+      "detail": "L4 02:30 PM 待定 key=extra:1783574922188 rule=ex:1783574922188"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-18",
+      "lessonType": "Extra",
+      "detail": "L1 01:00 PM 待定 key=extra:1783574963424 rule=ex:1783574963424"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-18",
+      "lessonType": "Extra",
+      "detail": "L2 02:30 PM 待定 key=extra:1783574970549 rule=ex:1783574970549"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-20",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1783679978946-2 rule=ex:1783679978946-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-20",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1784530208283 rule=ex:1784530208283"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-24",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1783679998340 rule=ex:1783679998340"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-24",
+      "lessonType": "Extra",
+      "detail": "L6 06:00 PM 待定 key=extra:1783679998341-2 rule=ex:1783679998341-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-08",
+      "lessonType": "Extra",
+      "detail": "L1 01:00 PM 待定 key=extra:1784884988087 rule=ex:1784884988087"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-08",
+      "lessonType": "Extra",
+      "detail": "L2 02:30 PM 待定 key=extra:1784884988087-2 rule=ex:1784884988087-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-15",
+      "lessonType": "Extra",
+      "detail": "L3 01:00 PM 待定 key=extra:1784885002142 rule=ex:1784885002142"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-15",
+      "lessonType": "Extra",
+      "detail": "L4 02:30 PM 待定 key=extra:1784885002142-2 rule=ex:1784885002142-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-22",
+      "lessonType": "Extra",
+      "detail": "L5 01:00 PM 待定 key=extra:1784885015200 rule=ex:1784885015200"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-22",
+      "lessonType": "Extra",
+      "detail": "L6 02:30 PM 待定 key=extra:1784885015200-2 rule=ex:1784885015200-2"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-29",
+      "lessonType": "Extra",
+      "detail": "L7 01:00 PM 待定 key=extra:1784885026443 rule=ex:1784885026443"
+    },
+    {
+      "studentId": "00034",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-29",
+      "lessonType": "Extra",
+      "detail": "L8 02:30 PM 待定 key=extra:1784885026443-2 rule=ex:1784885026443-2"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-19",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM Kelly key=extra:1786762327986 rule=ex:1786762327986"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-10",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1784368909831 rule=ex:1784368909831"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-16",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1786762286810 rule=ex:1786762286810"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-04",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1786762497717 rule=ex:1786762497717"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-25",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM Li key=extra:1787647847128 rule=ex:1787647847128"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-01",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1788253103860 rule=ex:1788253103860"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-08",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM Li key=extra:1788858990541 rule=ex:1788858990541"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-15",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1789464468325 rule=ex:1789464468325"
+    },
+    {
+      "studentId": "00139",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-22",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1792660051396 rule=ex:1792660051396"
+    },
+    {
+      "studentId": "00324",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-22",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1787290389529 rule=ex:1787290389529"
+    },
+    {
+      "studentId": "00133",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-16",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1784366938376 rule=ex:1784366938376"
+    },
+    {
+      "studentId": "00033",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-04",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM Li key=extra:1783507763104 rule=ex:1783507763104"
+    },
+    {
+      "studentId": "00033",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-05",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1783507772568 rule=ex:1783507772568"
+    },
+    {
+      "studentId": "00033",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-10",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787307616953 rule=ex:1787307616953"
+    },
+    {
+      "studentId": "00033",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-17",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787307634637 rule=ex:1787307634637"
+    },
+    {
+      "studentId": "00033",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-24",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787307649982 rule=ex:1787307649982"
+    },
+    {
+      "studentId": "00050",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-10",
+      "lessonType": "Extra",
+      "detail": "L2 10:00 AM 待定 key=extra:1790386993674 rule=ex:1790386993674"
+    },
+    {
+      "studentId": "00050",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-12",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1790394807760 rule=ex:1790394807760"
+    },
+    {
+      "studentId": "00050",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-17",
+      "lessonType": "Extra",
+      "detail": "L5 10:00 AM 待定 key=extra:1790387003476 rule=ex:1790387003476"
+    },
+    {
+      "studentId": "00050",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-24",
+      "lessonType": "Extra",
+      "detail": "L7 10:00 AM 待定 key=extra:1790387010790 rule=ex:1790387010790"
+    },
+    {
+      "studentId": "00227",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-27",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM Li key=extra:1792053518842 rule=ex:1792053518842"
+    },
+    {
+      "studentId": "00355",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-17",
+      "lessonType": "Extra",
+      "detail": "L3 01:00 PM 待定 key=extra:1791800036009 rule=ex:1791800036009"
+    },
+    {
+      "studentId": "00355",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-24",
+      "lessonType": "Extra",
+      "detail": "L5 01:00 PM 待定 key=extra:1792640534921 rule=ex:1792640534921"
+    },
+    {
+      "studentId": "00147",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-09",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787128515337 rule=ex:1787128515337"
+    },
+    {
+      "studentId": "00147",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-14",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787128592346 rule=ex:1787128592346"
+    },
+    {
+      "studentId": "00147",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-16",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787128640921 rule=ex:1787128640921"
+    },
+    {
+      "studentId": "00147",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-21",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1787128673865 rule=ex:1787128673865"
+    },
+    {
+      "studentId": "00147",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-22",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM Li key=extra:1792566857070 rule=ex:1792566857070"
+    },
+    {
+      "studentId": "00327",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-15",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787283077655 rule=ex:1787283077655"
+    },
+    {
+      "studentId": "00296",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-29",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787631773318 rule=ex:1787631773318"
+    },
+    {
+      "studentId": "00296",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-06",
+      "lessonType": "Extra",
+      "detail": "L2 02:30 PM 待定 key=extra:1787631671272 rule=ex:1787631671272"
+    },
+    {
+      "studentId": "00296",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-09",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787631687008 rule=ex:1787631687008"
+    },
+    {
+      "studentId": "00049",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-05",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM Alex key=extra:1787296829440 rule=ex:1787296829440"
+    },
+    {
+      "studentId": "00049",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-19",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM Alex key=extra:1787563484291 rule=ex:1787563484291"
+    },
+    {
+      "studentId": "00106",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-08",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM 待定 key=extra:1787633770666 rule=ex:1787633770666"
+    },
+    {
+      "studentId": "00374",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-26",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1791274466953 rule=ex:1791274466953"
+    },
+    {
+      "studentId": "00284",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-26",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787642860000 rule=ex:1787642860000"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-16",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787286152538 rule=ex:1787286152538"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-16",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1787286199435 rule=ex:1787286199435"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-25",
+      "lessonType": "Extra",
+      "detail": "L7 11:30 AM 待定 key=extra:1787286249728 rule=ex:1787286249728"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-28",
+      "lessonType": "Extra",
+      "detail": "L8 06:00 PM Li key=extra:1787286602584 rule=ex:1787286602584"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-30",
+      "lessonType": "Extra",
+      "detail": "L9 06:00 PM 待定 key=extra:1787286302150 rule=ex:1787286302150"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-13",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787286410788 rule=ex:1787286410788"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-20",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787286434518 rule=ex:1787286434518"
+    },
+    {
+      "studentId": "00196",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-27",
+      "lessonType": "Extra",
+      "detail": "L7 04:30 PM Li key=extra:1787286466872 rule=ex:1787286466872"
+    },
+    {
+      "studentId": "00357",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-10-22",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM Li key=extra:1792033529249 rule=ex:1792033529249"
+    },
+    {
+      "studentId": "00353",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-18",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM Li key=extra:1787050557193 rule=ex:1787050557193"
+    },
+    {
+      "studentId": "00353",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-22",
+      "lessonType": "Extra",
+      "detail": "L2 02:30 PM 待定 key=extra:1787050572733 rule=ex:1787050572733"
+    },
+    {
+      "studentId": "00353",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-25",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787050583984 rule=ex:1787050583984"
+    },
+    {
+      "studentId": "00061",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-20",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1787217883458 rule=ex:1787217883458"
+    },
+    {
+      "studentId": "00061",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-22",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787217943737 rule=ex:1787217943737"
+    },
+    {
+      "studentId": "00061",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-27",
+      "lessonType": "Extra",
+      "detail": "L7 04:30 PM 待定 key=extra:1787217986550 rule=ex:1787217986550"
+    },
+    {
+      "studentId": "00285",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-26",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787643003659 rule=ex:1787643003659"
+    },
+    {
+      "studentId": "00151",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-03",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM Li key=extra:1787544677860 rule=ex:1787544677860"
+    },
+    {
+      "studentId": "00297",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-02",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM 待定 key=extra:1786764324426 rule=ex:1786764324426"
+    },
+    {
+      "studentId": "00297",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-06",
+      "lessonType": "Extra",
+      "detail": "L3 06:00 PM 待定 key=extra:1786764343116 rule=ex:1786764343116"
+    },
+    {
+      "studentId": "00297",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-27",
+      "lessonType": "Extra",
+      "detail": "L6 06:00 PM 待定 key=extra:1786764379876 rule=ex:1786764379876"
+    },
+    {
+      "studentId": "00297",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-28",
+      "lessonType": "Extra",
+      "detail": "L7 04:30 PM 待定 key=extra:1786764393144 rule=ex:1786764393144"
+    },
+    {
+      "studentId": "00297",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-30",
+      "lessonType": "Extra",
+      "detail": "L8 06:00 PM 待定 key=extra:1786764403704 rule=ex:1786764403704"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-09",
+      "lessonType": "Extra",
+      "detail": "L3 01:00 PM 待定 key=extra:1787202393090 rule=ex:1787202393090"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-09",
+      "lessonType": "Extra",
+      "detail": "L4 02:30 PM 待定 key=extra:1787202393090-2 rule=ex:1787202393090-2"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-16",
+      "lessonType": "Extra",
+      "detail": "L7 01:00 PM 待定 key=extra:1787202070568 rule=ex:1787202070568"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-16",
+      "lessonType": "Extra",
+      "detail": "L8 02:30 PM 待定 key=extra:1787202070568-2 rule=ex:1787202070568-2"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-29",
+      "lessonType": "Extra",
+      "detail": "L13 04:30 PM Alex key=extra:1787202106495 rule=ex:1787202106495"
+    },
+    {
+      "studentId": "00258",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-29",
+      "lessonType": "Extra",
+      "detail": "L14 06:00 PM Alex key=extra:1787202106495-2 rule=ex:1787202106495-2"
+    },
+    {
+      "studentId": "00032",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-30",
+      "lessonType": "Extra",
+      "detail": "L5 02:30 PM 待定 key=extra:1786525466468 rule=ex:1786525466468"
+    },
+    {
+      "studentId": "00375",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-23",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM 待定 key=extra:1790158149640 rule=ex:1790158149640"
+    },
+    {
+      "studentId": "00283",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-24",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787124537907 rule=ex:1787124537907"
+    },
+    {
+      "studentId": "00007",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-22",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1784805734318 rule=ex:1784805734318"
+    },
+    {
+      "studentId": "00007",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-05",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1784805967829 rule=ex:1784805967829"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-05",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787568854714 rule=ex:1787568854714"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-12",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787568923395 rule=ex:1787568923395"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-19",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787568956427 rule=ex:1787568956427"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-26",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM Li key=extra:1787568980098 rule=ex:1787568980098"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787569024507 rule=ex:1787569024507"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-09",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787569202691 rule=ex:1787569202691"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-25",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM Li key=extra:1787567979454 rule=ex:1787567979454"
+    },
+    {
+      "studentId": "00107",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-08",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1788850778379 rule=ex:1788850778379"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-05",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787568867578 rule=ex:1787568867578"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-12",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787568932809 rule=ex:1787568932809"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-19",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787568945582 rule=ex:1787568945582"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-26",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM Li key=extra:1787568990598 rule=ex:1787568990598"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787569015950 rule=ex:1787569015950"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-09",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787569189745 rule=ex:1787569189745"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-25",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM Li key=extra:1787568003178 rule=ex:1787568003178"
+    },
+    {
+      "studentId": "00177",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-09-08",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1788850801976 rule=ex:1788850801976"
+    },
+    {
+      "studentId": "00255",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-06",
+      "lessonType": "Extra",
+      "detail": "L1 10:00 AM 待定 key=extra:1787646283244 rule=ex:1787646283244"
+    },
+    {
+      "studentId": "00255",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-20",
+      "lessonType": "Extra",
+      "detail": "L5 10:00 AM 待定 key=extra:1785926887013 rule=ex:1785926887013"
+    },
+    {
+      "studentId": "00255",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-27",
+      "lessonType": "Extra",
+      "detail": "L7 10:00 AM 待定 key=extra:1785926903182 rule=ex:1785926903182"
+    },
+    {
+      "studentId": "00255",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-28",
+      "lessonType": "Extra",
+      "detail": "L7 04:30 PM Li key=extra:1785927219626 rule=ex:1785927219626"
+    },
+    {
+      "studentId": "00255",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-30",
+      "lessonType": "Extra",
+      "detail": "L8 06:00 PM 待定 key=extra:1785927384623 rule=ex:1785927384623"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-09",
+      "lessonType": "Extra",
+      "detail": "L3 02:30 PM 待定 key=extra:1787221249344 rule=ex:1787221249344"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-16",
+      "lessonType": "Extra",
+      "detail": "L5 01:00 PM 待定 key=extra:1787221271559 rule=ex:1787221271559"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-23",
+      "lessonType": "Extra",
+      "detail": "L7 02:30 PM Li key=extra:1787221285593 rule=ex:1787221285593"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-30",
+      "lessonType": "Extra",
+      "detail": "L9 02:30 PM 待定 key=extra:1787221300053 rule=ex:1787221300053"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-06",
+      "lessonType": "Extra",
+      "detail": "L2 01:00 PM 待定 key=extra:1787208810061 rule=ex:1787208810061"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-10",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1787208879269 rule=ex:1787208879269"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-18",
+      "lessonType": "Extra",
+      "detail": "L2 01:00 PM 待定 key=extra:1787209059129 rule=ex:1787209059129"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-08",
+      "lessonType": "Extra",
+      "detail": "L1 02:30 PM 待定 key=extra:1787209470063 rule=ex:1787209470063"
+    },
+    {
+      "studentId": "00206",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-22",
+      "lessonType": "Extra",
+      "detail": "L4 01:00 PM 待定 key=extra:1787391890695 rule=ex:1787391890695"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-21",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM Li key=extra:1784522423664 rule=ex:1784522423664"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-22",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787384557859 rule=ex:1787384557859"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-23",
+      "lessonType": "Extra",
+      "detail": "L3 10:00 AM 待定 key=extra:1787384571555 rule=ex:1787384571555"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787285389410 rule=ex:1787285389410"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-08",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787285447154 rule=ex:1787285447154"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-14",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787285724258 rule=ex:1787285724258"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-04",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787285492336 rule=ex:1787285492336"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-11",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787285507833 rule=ex:1787285507833"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-12",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787285549085 rule=ex:1787285549085"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-13",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1787285611341 rule=ex:1787285611341"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-18",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787285520907 rule=ex:1787285520907"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-19",
+      "lessonType": "Extra",
+      "detail": "L6 04:30 PM 待定 key=extra:1787285563349 rule=ex:1787285563349"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-20",
+      "lessonType": "Extra",
+      "detail": "L7 06:00 PM 待定 key=extra:1787285623202 rule=ex:1787285623202"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-25",
+      "lessonType": "Extra",
+      "detail": "L8 04:30 PM Li key=extra:1787285536272 rule=ex:1787285536272"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-26",
+      "lessonType": "Extra",
+      "detail": "L9 04:30 PM Li key=extra:1787285575959 rule=ex:1787285575959"
+    },
+    {
+      "studentId": "00290",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-27",
+      "lessonType": "Extra",
+      "detail": "L10 04:30 PM 待定 key=extra:1787285634070 rule=ex:1787285634070"
+    },
+    {
+      "studentId": "00303",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-24",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787200474111 rule=ex:1787200474111"
+    },
+    {
+      "studentId": "00303",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-04",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787199989504 rule=ex:1787199989504"
+    },
+    {
+      "studentId": "00303",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-11",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1787200105873 rule=ex:1787200105873"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-16",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1787217542583 rule=ex:1787217542583"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-21",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM 待定 key=extra:1787217906493 rule=ex:1787217906493"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-03",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1787217342483 rule=ex:1787217342483"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-06",
+      "lessonType": "Extra",
+      "detail": "L2 06:00 PM 待定 key=extra:1787217375436 rule=ex:1787217375436"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-13",
+      "lessonType": "Extra",
+      "detail": "L3 06:00 PM 待定 key=extra:1787217387034 rule=ex:1787217387034"
+    },
+    {
+      "studentId": "00138",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-18",
+      "lessonType": "Extra",
+      "detail": "L4 06:00 PM Li key=extra:1787217410092 rule=ex:1787217410092"
+    },
+    {
+      "studentId": "00157",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-30",
+      "lessonType": "Extra",
+      "detail": "L5 01:00 PM 待定 key=extra:1787565319705 rule=ex:1787565319705"
+    },
+    {
+      "studentId": "00157",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-30",
+      "lessonType": "Extra",
+      "detail": "L6 02:30 PM 待定 key=extra:1787565319705-2 rule=ex:1787565319705-2"
+    },
+    {
+      "studentId": "00052",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-29",
+      "lessonType": "Extra",
+      "detail": "L5 01:00 PM 待定 key=extra:1787885780178 rule=ex:1787885780178"
+    },
+    {
+      "studentId": "00381",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-11-14",
+      "lessonType": "Extra",
+      "detail": "L3 11:30 AM 待定 key=extra:1794628601457 rule=ex:1794628601457"
+    },
+    {
+      "studentId": "00381",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-11-21",
+      "lessonType": "Extra",
+      "detail": "L5 11:30 AM 待定 key=extra:1794630223828 rule=ex:1794630223828"
+    },
+    {
+      "studentId": "00194",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-02",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1787306406196 rule=ex:1787306406196"
+    },
+    {
+      "studentId": "00194",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-06",
+      "lessonType": "Extra",
+      "detail": "L3 10:00 AM 待定 key=extra:1787306450581 rule=ex:1787306450581"
+    },
+    {
+      "studentId": "00334",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-25",
+      "lessonType": "Extra",
+      "detail": "L1 10:00 AM 待定 key=extra:1784891409521 rule=ex:1784891409521"
+    },
+    {
+      "studentId": "00295",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-05-28",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1786763419045 rule=ex:1786763419045"
+    },
+    {
+      "studentId": "00295",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-01",
+      "lessonType": "Extra",
+      "detail": "L1 04:30 PM 待定 key=extra:1786763438906 rule=ex:1786763438906"
+    },
+    {
+      "studentId": "00295",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-03",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1786763453284 rule=ex:1786763453284"
+    },
+    {
+      "studentId": "00295",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-13",
+      "lessonType": "Extra",
+      "detail": "L3 10:00 AM 待定 key=extra:1786763497709 rule=ex:1786763497709"
+    },
+    {
+      "studentId": "00295",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-06-15",
+      "lessonType": "Extra",
+      "detail": "L4 04:30 PM 待定 key=extra:1786763469230 rule=ex:1786763469230"
+    },
+    {
+      "studentId": "00208",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-14",
+      "lessonType": "Extra",
+      "detail": "L3 04:30 PM 待定 key=extra:1787138974810 rule=ex:1787138974810"
+    },
+    {
+      "studentId": "00208",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-21",
+      "lessonType": "Extra",
+      "detail": "L5 04:30 PM 待定 key=extra:1787139000671 rule=ex:1787139000671"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-02",
+      "lessonType": "Extra",
+      "detail": "L1 06:00 PM 待定 key=extra:1787645259617 rule=ex:1787645259617"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-04",
+      "lessonType": "Extra",
+      "detail": "L3 10:00 AM 待定 key=extra:1787645337953 rule=ex:1787645337953"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-09",
+      "lessonType": "Extra",
+      "detail": "L5 06:00 PM 待定 key=extra:1787645306780 rule=ex:1787645306780"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-27",
+      "lessonType": "Extra",
+      "detail": "L7 04:30 PM 待定 key=extra:1787645443140 rule=ex:1787645443140"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-29",
+      "lessonType": "Extra",
+      "detail": "L9 04:30 PM 待定 key=extra:1787645473088 rule=ex:1787645473088"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-07-30",
+      "lessonType": "Extra",
+      "detail": "L10 04:30 PM 待定 key=extra:1787645514216 rule=ex:1787645514216"
+    },
+    {
+      "studentId": "00267",
+      "kind": "pre_fix_ui_would_miss_tick",
+      "date": "2026-08-06",
+      "lessonType": "Extra",
+      "detail": "L2 04:30 PM 待定 key=extra:1787645564819 rule=ex:1787645564819"
+    }
+  ]
+}

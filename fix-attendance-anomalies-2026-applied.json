@@ -1,0 +1,225 @@
+{
+  "year": 2026,
+  "apply": true,
+  "report": [
+    {
+      "studentId": "00328",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784800072330-1:2026-07-28"
+      ]
+    },
+    {
+      "studentId": "00324",
+      "changeCount": 3,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784524643192-1:2026-07-27",
+        "drop_stale_regular_dated:regular:1784524643192-2:2026-07-25",
+        "drop_stale_regular_dated:regular:1784524643192-2:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00240",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00240-_|04_30_PM|B-0601:2026-10-08"
+      ]
+    },
+    {
+      "studentId": "00227",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00227-4:2026-05-23"
+      ]
+    },
+    {
+      "studentId": "00273",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784521637706-1:2026-08-14"
+      ]
+    },
+    {
+      "studentId": "00126",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00126-8:2026-06-20"
+      ]
+    },
+    {
+      "studentId": "00280",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1130-00280-8:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00041",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00041-_|04_30_PM|B-0501:2026-05-25"
+      ]
+    },
+    {
+      "studentId": "00061",
+      "changeCount": 2,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00061-11:2026-06-13",
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00061-11:2026-06-20"
+      ]
+    },
+    {
+      "studentId": "00296",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784522895903-1:2026-06-12"
+      ]
+    },
+    {
+      "studentId": "00274",
+      "changeCount": 2,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784521567885-1:2026-08-06",
+        "drop_stale_regular_dated:regular:1784521567885-1:2026-08-13"
+      ]
+    },
+    {
+      "studentId": "00263",
+      "changeCount": 2,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784520589407-1:2026-06-29",
+        "drop_stale_regular_dated:regular:1784520589407-2:2026-06-06"
+      ]
+    },
+    {
+      "studentId": "00068",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1130-00068-2:2026-06-06"
+      ]
+    },
+    {
+      "studentId": "00277",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784521544791-1:2026-08-06"
+      ]
+    },
+    {
+      "studentId": "00151",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00151-_|04_30_PM|Hope_1-0501:2026-07-22"
+      ]
+    },
+    {
+      "studentId": "00292",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784523076674-1:2026-06-13"
+      ]
+    },
+    {
+      "studentId": "00205",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00205-10:2026-07-11"
+      ]
+    },
+    {
+      "studentId": "00269",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784521117403-1:2026-07-11"
+      ]
+    },
+    {
+      "studentId": "00218",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00218-_|04_30_PM|M_-0601:2026-08-18"
+      ]
+    },
+    {
+      "studentId": "00057",
+      "changeCount": 4,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00057-_|04_30_PM|M_-0601:2026-06-04",
+        "drop_stale_regular_dated:regular:may26-tutor-00057-_|04_30_PM|M_-0601:2026-06-11",
+        "drop_stale_regular_dated:regular:may26-tutor-00057-_|04_30_PM|M_-0601:2026-06-18",
+        "drop_stale_regular_dated:regular:may26-tutor-00057-_|04_30_PM|M_-0601:2026-06-25"
+      ]
+    },
+    {
+      "studentId": "00241",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1000-00241-5:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00032",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00032-1:2026-05-30"
+      ]
+    },
+    {
+      "studentId": "00161",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00161-_|04_30_PM|Hope_1-0601:2026-07-13"
+      ]
+    },
+    {
+      "studentId": "00077",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00077-_|04_30_PM|M_-0501:2026-05-21"
+      ]
+    },
+    {
+      "studentId": "00275",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784891595011-1:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00116",
+      "changeCount": 2,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00116-2:2026-07-18",
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1430-00116-2:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00125",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:1784367852005-1:2026-05-23"
+      ]
+    },
+    {
+      "studentId": "00232",
+      "changeCount": 1,
+      "changes": [
+        "drop_stale_regular_dated:regular:bulk-20260501-sat1300-00232-1:2026-08-01"
+      ]
+    },
+    {
+      "studentId": "00117",
+      "changeCount": 8,
+      "changes": [
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-06-24",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-07-08",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-07-15",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-07-22",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-07-29",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-08-05",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-08-12",
+        "drop_stale_regular_dated:regular:may26-tutor-00117-_|06_00_PM|M_-0601:2026-08-19"
+      ]
+    }
+  ]
+}
