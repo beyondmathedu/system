@@ -30,6 +30,19 @@ export function hkYmdNow(now = new Date()): { y: number; m: number; d: number } 
   };
 }
 
+/**
+ * Calendar year "today" belongs to, in HK time.
+ *
+ * This is deliberately NOT the picker max: on 2 Dec 2026 "today" is still a
+ * 2026 lesson date, so schedule expansion must use 2026 — otherwise every
+ * room/timetable filter compares 2026 dates against a 2027 range and shows
+ * 0 lessons. The next year is still *selectable* via {@link lessonYearPickerMax}.
+ */
+export function currentCalendarYear(now = new Date()): number {
+  const { y } = hkYmdNow(now);
+  return Math.max(MIN_LESSON_YEAR, y);
+}
+
 /** From 1 Dec (HK), allow picking the next calendar year in dropdowns. */
 export function lessonYearPickerMax(now = new Date()): number {
   const { y, m, d } = hkYmdNow(now);
@@ -37,9 +50,14 @@ export function lessonYearPickerMax(now = new Date()): number {
   return openNextYear ? y + 1 : y;
 }
 
-/** Default lesson year when URL/query omits year. */
+/**
+ * Default lesson year when URL/query omits year.
+ *
+ * Uses the current HK calendar year, not the picker max — see
+ * {@link currentCalendarYear} for why these must stay separate.
+ */
 export function defaultLessonYear(now = new Date()): number {
-  return Math.max(MIN_LESSON_YEAR, lessonYearPickerMax(now));
+  return currentCalendarYear(now);
 }
 
 export function availableLessonYears(now = new Date()): number[] {
