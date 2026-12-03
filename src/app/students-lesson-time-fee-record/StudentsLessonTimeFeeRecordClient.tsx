@@ -71,6 +71,11 @@ import {
   availableLessonYears,
 } from "@/lib/lessonCalendar";
 import {
+  feeSheetMonthKey,
+  feeSheetMonthsUpTo,
+  priorFeeSheetMonths,
+} from "@/lib/feeSheetPeriods";
+import {
   LESSON_SYSTEM_START_MONTH,
   LESSON_SYSTEM_START_YEAR,
 } from "@/lib/lessonSystemStart";
@@ -268,6 +273,8 @@ type MonthlyArrearsRow = {
   paid: number;
   outstanding: number;
   isLegacyOpening?: boolean;
+  /** Calendar year for the month (2026 / 2027 …). */
+  year?: number;
   /** 1–12 for normal months; omit for opening/adjustment rows. */
   month1to12?: number;
   /** Raw stored lock ("" = auto). */
@@ -294,15 +301,18 @@ function buildMonthlyArrearsRows(params: {
   sheetMonth: number;
   openingBalance: number;
   currentRecord: RecordState;
-  historicalMonthFee: Partial<Record<number, { lessonUnitPrice: number; feePricingGrade: string }>>;
-  submittedByMonth: Partial<Record<number, number>>;
+  /** Pricing locks keyed by "YYYY-MM". */
+  historicalMonthFee: Partial<Record<string, { lessonUnitPrice: number; feePricingGrade: string }>>;
+  /** Paid amounts keyed by "YYYY-MM". */
+  submittedByMonth: Partial<Record<string, number>>;
   lessonRecords: unknown;
-  yearState: StudentLesson2026State | undefined;
+  /** Lesson year states keyed by calendar year string → student id → state. */
+  yearStateByYear: Record<string, Record<string, StudentLesson2026State> | undefined>;
   legacyWeekdays: string[];
   feeTierBundle: StudentFeeTierBundle;
   heldBackYears?: readonly number[] | null;
   gradeHistory?: GradeHistoryByAcademicYear | null;
-  isMonthInactiveForFee?: (month1to12: number) => boolean;
+  isMonthInactiveForFee?: (year: number, month1to12: number) => boolean;
   isDateInactive?: (dateIso: string) => boolean;
 }): MonthlyArrearsRow[] {
   const {
@@ -314,7 +324,7 @@ function buildMonthlyArrearsRows(params: {
     historicalMonthFee,
     submittedByMonth,
     lessonRecords,
-    yearState,
+    yearStateByYear,
     legacyWeekdays,
     feeTierBundle,
     heldBackYears,
@@ -323,9 +333,8 @@ function buildMonthlyArrearsRows(params: {
     isDateInactive,
   } = params;
   const records = normalizeFeeLessonRecords(lessonRecords);
-  const state = toYearLessonStateFromClient(yearState);
   const rows: MonthlyArrearsRow[] = [];
-  if (sheetYear === OPENING_BALANCE_AS_OF_YEAR && Math.abs(openingBalance) >= 0.005) {
+  if (sheetYear >= OPENING_BALANCE_AS_OF_YEAR && Math.abs(openingBalance) >= 0.005) {
     rows.push({
       key: "opening",
       monthLabel: `截至 ${OPENING_BALANCE_AS_OF_YEAR} 年 ${OPENING_BALANCE_AS_OF_MONTH} 月底（期初結餘）`,
@@ -336,51 +345,56 @@ function buildMonthlyArrearsRows(params: {
       isLegacyOpening: true,
     });
   }
-  const feeStart = feeSystemStartMonth1to12(sheetYear);
-  for (let m = feeStart; m <= sheetMonth; m += 1) {
+  for (const { year, month } of feeSheetMonthsUpTo(sheetYear, sheetMonth)) {
+    const key = feeSheetMonthKey(year, month);
+    const state = toYearLessonStateFromClient(yearStateByYear[String(year)]);
     const paid =
-      m === sheetMonth ? Number(currentRecord.submitted) || 0 : Number(submittedByMonth[m] ?? 0) || 0;
-    if (isMonthInactiveForFee?.(m)) {
+      year === sheetYear && month === sheetMonth
+        ? Number(currentRecord.submitted) || 0
+        : Number(submittedByMonth[key] ?? 0) || 0;
+    if (isMonthInactiveForFee?.(year, month)) {
       rows.push({
-        key: `${sheetYear}-${m}`,
-        monthLabel: formatSheetMonthZh(sheetYear, m),
+        key,
+        monthLabel: formatSheetMonthZh(year, month),
         expected: 0,
         lessonCount: 0,
         paid,
         outstanding: -paid,
+        year,
+        month1to12: month,
       });
       continue;
     }
     const dates = collectBillableLessonDatesForMonth({
       records,
       state,
-      year: sheetYear,
-      month1to12: m,
+      year,
+      month1to12: month,
       legacyWeekdays,
       isDateInactive,
     });
     const lessonCount = countDatedLessonSlots(dates);
-    const hist = historicalMonthFee[m];
+    const hist = historicalMonthFee[key];
     const storedFeePricingGrade =
-      m === sheetMonth
+      year === sheetYear && month === sheetMonth
         ? String(currentRecord.feePricingGrade ?? "")
         : String(hist?.feePricingGrade ?? "");
     const autoGrade = getStudentGradeForMonth({
       currentGrade: student.grade,
-      sheetYear,
-      sheetMonth: m,
+      sheetYear: year,
+      sheetMonth: month,
       historyByAcademicYear: gradeHistory,
       heldBackYears,
     });
     const gradeFor = gradeForFeePricing(
       student,
-      sheetYear,
-      m,
+      year,
+      month,
       storedFeePricingGrade,
       heldBackYears,
       gradeHistory,
     );
-    const tier = resolveFeeTierSettingsForStudent(feeTierBundle, student.id, sheetYear, m);
+    const tier = resolveFeeTierSettingsForStudent(feeTierBundle, student.id, year, month);
     const expected = sumSlotTuitionHkdFromDates({
       fullLessonDates: dates,
       gradeFor,
@@ -389,13 +403,14 @@ function buildMonthlyArrearsRows(params: {
     const allowPricingEdit =
       normalizeGradeCode(autoGrade) === "F3" || normalizeGradeCode(student.grade) === "F3";
     rows.push({
-      key: `${sheetYear}-${m}`,
-      monthLabel: formatSheetMonthZh(sheetYear, m),
+      key,
+      monthLabel: formatSheetMonthZh(year, month),
       expected,
       lessonCount,
       paid,
       outstanding: expected - paid,
-      month1to12: m,
+      year,
+      month1to12: month,
       storedFeePricingGrade: (() => {
         const c = normalizeGradeCode(storedFeePricingGrade);
         return /^F[1-6]$/.test(c) ? c : "";
@@ -536,12 +551,12 @@ function FeeArrearsDetailTable({
   rows: MonthlyArrearsRow[];
   balanceDueRemarks: string;
   onBalanceDueRemarksChange: (value: string) => void;
-  onFeePricingGradeChange?: (month1to12: number, feePricingGrade: string) => void;
+  onFeePricingGradeChange?: (year: number, month1to12: number, feePricingGrade: string) => void;
   pricingSaveBusyKey?: string | null;
   pricingSaveError?: string;
 }) {
   const [showAllMonths, setShowAllMonths] = useState(false);
-  const [editingMonth, setEditingMonth] = useState<number | null>(null);
+  const [editingMonth, setEditingMonth] = useState<string | null>(null);
 
   const settledCount = useMemo(
     () =>
@@ -645,15 +660,18 @@ function FeeArrearsDetailTable({
                       <td className="px-2.5 py-2 text-right align-middle tabular-nums text-slate-800">
                         {(() => {
                           const m = row.month1to12;
+                          const y = row.year;
                           const canEdit =
                             Boolean(row.allowPricingEdit) &&
                             typeof m === "number" &&
+                            typeof y === "number" &&
                             typeof onFeePricingGradeChange === "function";
-                          const isEditing = canEdit && editingMonth === m;
+                          const isEditing = canEdit && editingMonth === row.key;
                           const busy =
                             pricingSaveBusyKey != null &&
                             m != null &&
-                            pricingSaveBusyKey === `${m}`;
+                            y != null &&
+                            pricingSaveBusyKey === `${y}:${m}`;
                           const lockedLabel = row.storedFeePricingGrade
                             ? formatGradeDisplay(row.storedFeePricingGrade)
                             : "";
@@ -678,7 +696,7 @@ function FeeArrearsDetailTable({
                                     title="改學費價級（F.3／F.4）"
                                     disabled={busy}
                                     onClick={() =>
-                                      setEditingMonth((prev) => (prev === m ? null : m ?? null))
+                                      setEditingMonth((prev) => (prev === row.key ? null : row.key))
                                     }
                                   >
                                     <span aria-hidden className="text-[11px] leading-none">
@@ -687,7 +705,7 @@ function FeeArrearsDetailTable({
                                   </button>
                                 ) : null}
                               </div>
-                              {isEditing && m != null ? (
+                              {isEditing && m != null && y != null ? (
                                 <div className="mt-0.5 inline-flex flex-wrap justify-end gap-0.5">
                                   {FEE_PRICING_EDIT_OPTIONS.map((opt) => {
                                     const active =
@@ -703,7 +721,7 @@ function FeeArrearsDetailTable({
                                             : "border-slate-200 bg-white text-slate-700 hover:border-[#1d76c2]/60"
                                         }`}
                                         onClick={() => {
-                                          onFeePricingGradeChange?.(m, opt.value);
+                                          onFeePricingGradeChange?.(y, m, opt.value);
                                           setEditingMonth(null);
                                         }}
                                       >
@@ -775,9 +793,6 @@ function FeeArrearsDetailTable({
   );
 }
 
-function feeSystemStartMonth1to12(sheetYear: number): number {
-  return sheetYear === LESSON_SYSTEM_START_YEAR ? LESSON_SYSTEM_START_MONTH : 1;
-}
 
 function gradeForFeePricing(
   student: StudentRow,
@@ -889,9 +904,18 @@ export default function StudentsLessonTimeFeeRecordPage({
   const [remedialCountByStudentId, setRemedialCountByStudentId] = useState(
     () => initialHydrated.remedialCountByStudentId,
   );
-  const [lessonYearStateByStudentId, setLessonYearStateByStudentId] = useState(
-    () => initialHydrated.lessonYearStateByStudentId,
+  /** 課表年度狀態：年 → 學生 → 狀態（跨年計算 2026 欠款時要用 2026 年狀態）。 */
+  const [lessonYearStateByYearMap, setLessonYearStateByYearMap] = useState(
+    () => initialHydrated.lessonYearStateByYearMap,
   );
+  const lessonYearStateByStudentId = useMemo(() => {
+    const byYear = lessonYearStateByYearMap[String(sheetYear)] ?? {};
+    const out: Record<string, StudentLesson2026State> = {};
+    for (const st of students) {
+      out[st.id] = byYear[st.id] ?? emptyLessonYearState();
+    }
+    return out;
+  }, [lessonYearStateByYearMap, sheetYear, students]);
   const [visibilityByStudentId, setVisibilityByStudentId] = useState(
     () => initialHydrated.visibilityByStudentId,
   );
@@ -953,14 +977,14 @@ export default function StudentsLessonTimeFeeRecordPage({
     students: FeeRecordBootstrapApiBody["students"];
     metricsRows: FeeRecordBootstrapApiBody["metricsRows"];
     recordsMap: FeeRecordBootstrapApiBody["recordsMap"];
-    yearStatesMap: FeeRecordBootstrapApiBody["yearStatesMap"];
+    yearStatesByYearMap: FeeRecordBootstrapApiBody["yearStatesByYearMap"];
     visibilityByStudentId: FeeRecordBootstrapApiBody["visibilityByStudentId"];
     feeTierBundle: FeeRecordBootstrapApiBody["feeTierBundle"];
   } | null>({
     students: initialBootstrap.students,
     metricsRows: initialBootstrap.metricsRows,
     recordsMap: initialBootstrap.recordsMap,
-    yearStatesMap: initialBootstrap.yearStatesMap,
+    yearStatesByYearMap: initialBootstrap.yearStatesByYearMap,
     visibilityByStudentId: initialBootstrap.visibilityByStudentId,
     feeTierBundle: initialBootstrap.feeTierBundle,
   });
@@ -1013,7 +1037,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     setHeldBackYearsByStudentId(hydrated.heldBackYearsByStudentId ?? {});
     setGradeHistoryByStudentId(hydrated.gradeHistoryByStudentId ?? {});
     setLessonRecordsByStudentId(hydrated.lessonRecordsByStudentId as Record<string, LessonRecord[]>);
-    setLessonYearStateByStudentId(hydrated.lessonYearStateByStudentId);
+    setLessonYearStateByYearMap(hydrated.lessonYearStateByYearMap);
     if (hydrated.feeTierBundle) {
       const t = {
         ...hydrated.feeTierBundle,
@@ -1070,7 +1094,7 @@ export default function StudentsLessonTimeFeeRecordPage({
           students: body.students,
           metricsRows: body.metricsRows,
           recordsMap: body.recordsMap,
-          yearStatesMap: body.yearStatesMap,
+          yearStatesByYearMap: body.yearStatesByYearMap,
           visibilityByStudentId: body.visibilityByStudentId,
           feeTierBundle: body.feeTierBundle,
         };
@@ -1091,18 +1115,23 @@ export default function StudentsLessonTimeFeeRecordPage({
   }, [sheetMonth, sheetYear, applyHydratedBootstrap]);
 
   const submittedBeforeByStudentId = useMemo(() => {
-    const currentMonth = Number(sheetMonth);
+    // Prior months = fee system start → month before the sheet month (across years).
+    const priorKeys = new Set(
+      priorFeeSheetMonths(sheetYear, Number(sheetMonth)).map((m) =>
+        feeSheetMonthKey(m.year, m.month),
+      ),
+    );
     const out: Record<string, number> = {};
     for (const st of students) {
       const byMonth = submittedByStudentMonth[st.id] ?? {};
       let sum = 0;
-      for (const [mo, amt] of Object.entries(byMonth)) {
-        if (Number(mo) < currentMonth) sum += Number(amt) || 0;
+      for (const [key, amt] of Object.entries(byMonth)) {
+        if (priorKeys.has(key)) sum += Number(amt) || 0;
       }
       out[st.id] = sum;
     }
     return out;
-  }, [students, sheetMonth, submittedByStudentMonth]);
+  }, [students, sheetMonth, sheetYear, submittedByStudentMonth]);
 
   const flushPendingOpeningBalances = useCallback(() => {
     for (const [studentId, value] of pendingOpeningBalanceRef.current) {
@@ -1270,26 +1299,26 @@ export default function StudentsLessonTimeFeeRecordPage({
   }, [students, visibilityByStudentId, sheetYear, heldBackYearsByStudentId, gradeHistoryByStudentId]);
 
   const isMonthInactiveForFeeByStudentId = useMemo(() => {
-    const out: Record<string, (month1to12: number) => boolean> = {};
+    const out: Record<string, (year: number, month1to12: number) => boolean> = {};
     for (const st of students) {
       const vis = visibilityByStudentId[st.id];
-      out[st.id] = (month1to12: number) =>
+      out[st.id] = (year: number, month1to12: number) =>
         isStudentHiddenForFeeSheetMonthFromPeriods({
           studentId: st.id,
           grade: getStudentGradeForMonth({
             currentGrade: st.grade,
-            sheetYear,
+            sheetYear: year,
             sheetMonth: month1to12,
             historyByAcademicYear: gradeHistoryByStudentId[st.id],
             heldBackYears: heldBackYearsByStudentId[st.id],
           }),
           periods: vis?.periods ?? [],
-          sheetYear,
+          sheetYear: year,
           sheetMonth: month1to12,
         });
     }
     return out;
-  }, [students, visibilityByStudentId, sheetYear, heldBackYearsByStudentId, gradeHistoryByStudentId]);
+  }, [students, visibilityByStudentId, heldBackYearsByStudentId, gradeHistoryByStudentId]);
 
   const attendedLessonsInMonthByStudentId = useMemo(() => {
     const out: Record<string, number> = {};
@@ -1318,7 +1347,7 @@ export default function StudentsLessonTimeFeeRecordPage({
         phoneText.includes(normalizedSearch);
       if (!matchesGrade || !matchesWeekday || !matchesSearch) continue;
 
-      if (isMonthInactiveForFeeByStudentId[st.id]?.(m)) {
+      if (isMonthInactiveForFeeByStudentId[st.id]?.(sheetYear, m)) {
         out[st.id] = 0;
         continue;
       }
@@ -1354,7 +1383,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     const currentMonth = Number(sheetMonth);
     return sortedStudents.filter((st) => {
       // Whole-month inactive (graduated F.6 / pause) → hide from this sheet month.
-      if (isMonthInactiveForFeeByStudentId[st.id]?.(currentMonth)) return false;
+      if (isMonthInactiveForFeeByStudentId[st.id]?.(sheetYear, currentMonth)) return false;
       const r = recordsByStudentId[st.id] ?? defaultRecordState();
       const expectedSessions = r.expected ?? 0;
       const attended = attendedLessonsInMonthByStudentId[st.id] ?? 0;
@@ -1395,6 +1424,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     sheetGradeByStudentId,
     weekdayTokensByStudentId,
     sheetMonth,
+    sheetYear,
     isMonthInactiveForFeeByStudentId,
   ]);
 
@@ -1415,12 +1445,12 @@ export default function StudentsLessonTimeFeeRecordPage({
       // Keep prior-month arrears map in sync while staying on / switching away from this sheet month.
       setSubmittedByStudentMonth((prev) => {
         const byMonth = { ...(prev[studentId] ?? {}) };
-        byMonth[Number(sheetMonth)] = amount;
+        byMonth[feeSheetMonthKey(sheetYear, Number(sheetMonth))] = amount;
         return { ...prev, [studentId]: byMonth };
       });
       scheduleSave(studentId, { submitted: amount });
     },
-    [scheduleSave, sheetMonth],
+    [scheduleSave, sheetMonth, sheetYear],
   );
 
   const onRemarksChange = useCallback(
@@ -1448,32 +1478,33 @@ export default function StudentsLessonTimeFeeRecordPage({
   );
 
   const onArrearsFeePricingGradeChange = useCallback(
-    (studentId: string, month1to12: number, feePricingGrade: string) => {
+    (studentId: string, year: number, month1to12: number, feePricingGrade: string) => {
       const month = Math.floor(Number(month1to12));
-      if (!studentId || month < 1 || month > 12) return;
+      const targetYear = Math.floor(Number(year));
+      if (!studentId || month < 1 || month > 12 || !Number.isFinite(targetYear)) return;
       const code = normalizeGradeCode(feePricingGrade);
       const nextGrade = /^F[1-6]$/.test(code) ? code : "";
-      const busyKey = `${studentId}:${sheetYear}:${month}`;
+      const monthKey = feeSheetMonthKey(targetYear, month);
+      const isCurrentSheetMonth = targetYear === sheetYear && month === Number(sheetMonth);
+      const busyKey = `${studentId}:${targetYear}:${month}`;
       setPricingSaveBusyKey(busyKey);
       setPricingSaveError("");
 
-      const prevStored =
-        month === Number(sheetMonth)
-          ? String(recordsByStudentIdRef.current[studentId]?.feePricingGrade ?? "")
-          : String(historicalMonthFeeByStudentId[studentId]?.[month]?.feePricingGrade ?? "");
+      const prevStored = isCurrentSheetMonth
+        ? String(recordsByStudentIdRef.current[studentId]?.feePricingGrade ?? "")
+        : String(historicalMonthFeeByStudentId[studentId]?.[monthKey]?.feePricingGrade ?? "");
 
       setHistoricalMonthFeeByStudentId((prev) => {
         const byMonth = { ...(prev[studentId] ?? {}) };
-        byMonth[month] = { lessonUnitPrice: 0, feePricingGrade: nextGrade };
+        byMonth[monthKey] = { lessonUnitPrice: 0, feePricingGrade: nextGrade };
         return { ...prev, [studentId]: byMonth };
       });
 
-      const submittedAmount =
-        month === Number(sheetMonth)
-          ? Number(recordsByStudentIdRef.current[studentId]?.submitted ?? 0) || 0
-          : Number(submittedByStudentMonth[studentId]?.[month] ?? 0) || 0;
+      const submittedAmount = isCurrentSheetMonth
+        ? Number(recordsByStudentIdRef.current[studentId]?.submitted ?? 0) || 0
+        : Number(submittedByStudentMonth[studentId]?.[monthKey] ?? 0) || 0;
 
-      if (month === Number(sheetMonth)) {
+      if (isCurrentSheetMonth) {
         updateStudentRecord(studentId, { feePricingGrade: nextGrade, lessonUnitPrice: 0 });
       }
 
@@ -1485,7 +1516,7 @@ export default function StudentsLessonTimeFeeRecordPage({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               studentId,
-              year: sheetYear,
+              year: targetYear,
               month,
               feePricingGrade: nextGrade,
               submittedAmount,
@@ -1501,10 +1532,10 @@ export default function StudentsLessonTimeFeeRecordPage({
           console.error("fee_pricing_grade patch failed", err);
           setHistoricalMonthFeeByStudentId((prev) => {
             const byMonth = { ...(prev[studentId] ?? {}) };
-            byMonth[month] = { lessonUnitPrice: 0, feePricingGrade: prevStored };
+            byMonth[monthKey] = { lessonUnitPrice: 0, feePricingGrade: prevStored };
             return { ...prev, [studentId]: byMonth };
           });
-          if (month === Number(sheetMonth)) {
+          if (isCurrentSheetMonth) {
             updateStudentRecord(studentId, {
               feePricingGrade: prevStored,
               lessonUnitPrice: 0,
@@ -1715,9 +1746,15 @@ export default function StudentsLessonTimeFeeRecordPage({
           const next = { ...prev };
           for (const [sid, months] of Object.entries(byStudentMonth)) {
             const merged = { ...(next[sid] ?? {}) };
+            // Zoho rebuilds the whole sheet year → replace that year's months.
+            const sheetPrefix = `${sheetYear}-`;
+            for (const key of Object.keys(merged)) {
+              if (key.startsWith(sheetPrefix)) delete merged[key];
+            }
             for (const [monthStr, value] of Object.entries(months ?? {})) {
               const month = Number(monthStr);
-              merged[month] = value;
+              if (!month || month < 1 || month > 12) continue;
+              merged[feeSheetMonthKey(sheetYear, month)] = value;
             }
             next[sid] = merged;
           }
@@ -1786,7 +1823,7 @@ export default function StudentsLessonTimeFeeRecordPage({
       const legacyWeekdays = weekdayTokensByStudentId[st.id] ?? [];
       const records = normalizeFeeLessonRecords(lessonRecordsByStudentId[st.id] ?? []);
       const state = toYearLessonStateFromClient(lessonYearStateByStudentId[st.id]);
-      const monthInactive = isMonthInactiveForFeeByStudentId[st.id]?.(currentMonth);
+      const monthInactive = isMonthInactiveForFeeByStudentId[st.id]?.(sheetYear, currentMonth);
       const common = {
         records,
         state,
@@ -1902,7 +1939,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     const out: Record<string, number> = {};
     const currentMonth = Number(sheetMonth);
     for (const st of midFilteredStudents) {
-      if (isMonthInactiveForFeeByStudentId[st.id]?.(currentMonth)) {
+      if (isMonthInactiveForFeeByStudentId[st.id]?.(sheetYear, currentMonth)) {
         out[st.id] = 0;
         continue;
       }
@@ -1938,33 +1975,32 @@ export default function StudentsLessonTimeFeeRecordPage({
 
   const priorExpectedTuitionSumByStudentId = useMemo(() => {
     const out: Record<string, number> = {};
-    const currentMonth = Number(sheetMonth);
-    const feeStartMonth = feeSystemStartMonth1to12(sheetYear);
+    const priorMonths = priorFeeSheetMonths(sheetYear, Number(sheetMonth));
     for (const st of midFilteredStudents) {
       let sum = 0;
       const legacyWeekdays = weekdayTokensByStudentId[st.id] ?? [];
       const records = normalizeFeeLessonRecords(lessonRecordsByStudentId[st.id] ?? []);
-      const state = toYearLessonStateFromClient(lessonYearStateByStudentId[st.id]);
-      for (let m = feeStartMonth; m < currentMonth; m += 1) {
-        if (isMonthInactiveForFeeByStudentId[st.id]?.(m)) continue;
+      for (const { year, month } of priorMonths) {
+        const state = toYearLessonStateFromClient(lessonYearStateByYearMap[String(year)]?.[st.id]);
+        if (isMonthInactiveForFeeByStudentId[st.id]?.(year, month)) continue;
         const dates = collectBillableLessonDatesForMonth({
           records,
           state,
-          year: sheetYear,
-          month1to12: m,
+          year,
+          month1to12: month,
           legacyWeekdays,
           isDateInactive: inactiveDateCheckerByStudentId[st.id],
         });
-        const hist = historicalMonthFeeByStudentId[st.id]?.[m];
+        const hist = historicalMonthFeeByStudentId[st.id]?.[feeSheetMonthKey(year, month)];
         const gradeFor = gradeForFeePricing(
           st,
-          sheetYear,
-          m,
+          year,
+          month,
           hist?.feePricingGrade ?? "",
           heldBackYearsByStudentId[st.id],
           gradeHistoryByStudentId[st.id],
         );
-        const tier = resolveFeeTierSettingsForStudent(feeTierBundle, st.id, sheetYear, m);
+        const tier = resolveFeeTierSettingsForStudent(feeTierBundle, st.id, year, month);
         sum += sumSlotTuitionHkdFromDates({ fullLessonDates: dates, gradeFor, feeTierSettings: tier });
       }
       out[st.id] = sum;
@@ -1976,7 +2012,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     sheetMonth,
     weekdayTokensByStudentId,
     lessonRecordsByStudentId,
-    lessonYearStateByStudentId,
+    lessonYearStateByYearMap,
     feeTierBundle,
     historicalMonthFeeByStudentId,
     inactiveDateCheckerByStudentId,
@@ -1991,7 +2027,7 @@ export default function StudentsLessonTimeFeeRecordPage({
       const priorExpectedTuition = Number(priorExpectedTuitionSumByStudentId[st.id] ?? 0) || 0;
       const submittedBefore = Number(submittedBeforeByStudentId[st.id] ?? 0) || 0;
       const opening =
-        sheetYear === OPENING_BALANCE_AS_OF_YEAR
+        sheetYear >= OPENING_BALANCE_AS_OF_YEAR
           ? Number(openingBalanceByStudentId[st.id] ?? 0) || 0
           : 0;
       out[st.id] = opening + priorExpectedTuition - submittedBefore;
@@ -2068,7 +2104,7 @@ export default function StudentsLessonTimeFeeRecordPage({
   const feePadTop = feeVirtualRows[0]?.start ?? 0;
   const feePadBottom =
     feeRowVirtualizer.getTotalSize() - (feeVirtualRows[feeVirtualRows.length - 1]?.end ?? 0);
-  const feeTableColSpan = 10 + lColumnCount + (sheetYear === OPENING_BALANCE_AS_OF_YEAR ? 1 : 0);
+  const feeTableColSpan = 10 + lColumnCount + (sheetYear >= OPENING_BALANCE_AS_OF_YEAR ? 1 : 0);
 
   const studentById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
@@ -2082,14 +2118,14 @@ export default function StudentsLessonTimeFeeRecordPage({
       sheetYear,
       sheetMonth: currentMonth,
       openingBalance:
-        sheetYear === OPENING_BALANCE_AS_OF_YEAR
+        sheetYear >= OPENING_BALANCE_AS_OF_YEAR
           ? Number(openingBalanceByStudentId[st.id] ?? 0) || 0
           : 0,
       currentRecord: recordsByStudentId[st.id] ?? defaultRecordState(),
       historicalMonthFee: historicalMonthFeeByStudentId[st.id] ?? {},
       submittedByMonth: submittedByStudentMonth[st.id] ?? {},
       lessonRecords: lessonRecordsByStudentId[st.id] ?? [],
-      yearState: lessonYearStateByStudentId[st.id],
+      yearStateByYear: lessonYearStateByYearMap,
       legacyWeekdays: weekdayTokensByStudentId[st.id] ?? [],
       feeTierBundle,
       heldBackYears: heldBackYearsByStudentId[st.id],
@@ -2108,7 +2144,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     submittedByStudentMonth,
     weekdayTokensByStudentId,
     lessonRecordsByStudentId,
-    lessonYearStateByStudentId,
+    lessonYearStateByYearMap,
     feeTierBundle,
     heldBackYearsByStudentId,
     gradeHistoryByStudentId,
@@ -2143,7 +2179,7 @@ export default function StudentsLessonTimeFeeRecordPage({
     setDownloadingExcel(true);
     try {
       const { downloadFeeRecordSheetExcel } = await import("@/lib/feeRecordSheetExcelExport");
-      const includeOpeningBalance = sheetYear === OPENING_BALANCE_AS_OF_YEAR;
+      const includeOpeningBalance = sheetYear >= OPENING_BALANCE_AS_OF_YEAR;
       await downloadFeeRecordSheetExcel({
         sheetYear,
         sheetMonth,
@@ -2240,7 +2276,7 @@ export default function StudentsLessonTimeFeeRecordPage({
           .map((v) => v.trim())
           .filter(Boolean);
         const currentMonth = Number(sheetMonth);
-        const monthInactive = isMonthInactiveForFeeByStudentId[st.id]?.(currentMonth) ?? false;
+        const monthInactive = isMonthInactiveForFeeByStudentId[st.id]?.(sheetYear, currentMonth) ?? false;
         const billableDates = monthInactive
           ? []
           : collectBillableLessonDatesForMonth({
@@ -2351,7 +2387,7 @@ export default function StudentsLessonTimeFeeRecordPage({
                         <span className="font-semibold">留班／學年年級：</span>
                         在該生 <span className="font-semibold">Lesson Record</span> 的 Academic Status 設為 Repeating。費用表按該月份所屬 Academic Year 的 Grade History 顯示年級（不再只靠倒推）。
                       </span>
-                      {sheetYear === OPENING_BALANCE_AS_OF_YEAR &&
+                      {sheetYear >= OPENING_BALANCE_AS_OF_YEAR &&
                       (openingBalanceSaveMsg || openingBalanceTableMissing) ? (
                         <span className="mt-1.5 block rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] leading-snug text-red-950">
                           {openingBalanceSaveMsg ||
@@ -2553,7 +2589,7 @@ export default function StudentsLessonTimeFeeRecordPage({
                   >
                     <table
                       className={`w-full border-collapse text-left text-sm ${
-                        sheetYear === OPENING_BALANCE_AS_OF_YEAR ? "min-w-[2388px]" : "min-w-[2276px]"
+                        sheetYear >= OPENING_BALANCE_AS_OF_YEAR ? "min-w-[2388px]" : "min-w-[2276px]"
                       }`}
                     >
                       <thead className="bg-slate-50">
@@ -2646,7 +2682,7 @@ export default function StudentsLessonTimeFeeRecordPage({
                             setSortConfig={setSortConfig}
                             thStyle={{ minWidth: TUITION_COL_WIDTH }}
                           />
-                          {sheetYear === OPENING_BALANCE_AS_OF_YEAR ? (
+                          {sheetYear >= OPENING_BALANCE_AS_OF_YEAR ? (
                             <th
                               className="sticky top-0 z-30 whitespace-nowrap bg-slate-50 px-2 py-3 text-left text-xs font-bold tracking-wider text-slate-700"
                               style={{ minWidth: OPENING_COL_WIDTH }}
@@ -2701,7 +2737,7 @@ export default function StudentsLessonTimeFeeRecordPage({
                               remedialCountDb={remedialCountByStudentId[st.id] ?? 0}
                               hasLessonPayload={makeupHasLessonPayloadByStudentId[st.id] ?? false}
                               showGradeSeparatorTop={showGradeSeparatorTop}
-                              showOpeningEditor={sheetYear === OPENING_BALANCE_AS_OF_YEAR}
+                              showOpeningEditor={sheetYear >= OPENING_BALANCE_AS_OF_YEAR}
                               openingBalance={openingBalanceByStudentId[st.id] ?? 0}
                               onOpeningBalanceChange={onOpeningBalanceChange}
                               onSubmittedChange={onSubmittedChange}
@@ -2919,16 +2955,17 @@ export default function StudentsLessonTimeFeeRecordPage({
                   onBalanceDueRemarksChange={(value) =>
                     onBalanceDueRemarksChange(feeDetailDialog.studentId, value)
                   }
-                  onFeePricingGradeChange={(month1to12, feePricingGrade) =>
+                  onFeePricingGradeChange={(year, month1to12, feePricingGrade) =>
                     onArrearsFeePricingGradeChange(
                       feeDetailDialog.studentId,
+                      year,
                       month1to12,
                       feePricingGrade,
                     )
                   }
                   pricingSaveBusyKey={
-                    pricingSaveBusyKey?.startsWith(`${feeDetailDialog.studentId}:${sheetYear}:`)
-                      ? pricingSaveBusyKey.split(":").pop() ?? null
+                    pricingSaveBusyKey?.startsWith(`${feeDetailDialog.studentId}:`)
+                      ? (pricingSaveBusyKey.split(":").slice(1).join(":") || null)
                       : null
                   }
                   pricingSaveError={pricingSaveError}

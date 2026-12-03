@@ -269,6 +269,141 @@ export function getActiveScheduleVersionDate(
   return latest || null;
 }
 
+/**
+ * 建立一個新課表版本（生效日 = effectiveDate）時，要承接上一個版本的規則。
+ *
+ * 資料庫現況：同一 effectiveDate 為一版課表；較新生效日取代舊版（非按星期几疊加）。
+ * 即是說，新版本係「該生效日起生效嘅完整課表快照」，唔係增量。
+ *
+ * 但實務上管理介面係「由上一版加一格」咁用：如果新版本淨係得新加嗰一條，
+ * 舊版所有時段就會喺新生效日之後全部消失（172/172 有多於一格嘅學生都會失去其餘課堂）。
+ * 所以新增版本時要把上一版嘅規則一併帶過去。
+ *
+ * 取代規則：同星期几＋時間（房間可變）視為同一格，新嗰條取代舊嗰條；
+ * 例如 2026-05-01 五 04:30 PM/Hope → 2026-06-01 五 04:30 PM/M前 呢類實際資料。
+ * 同一星期几可以有多過一格不同時間（實測資料確實有），所以唔係按星期几取代。
+ *
+ * 規則 id：每版獨立（實測資料 id 都帶生效日 suffix，例如 `...-0501` / `...-0601`）。
+ * 沿用上一版規則時要換新 id，否則 `repairCollidingScheduleRuleIds` 會當成重複規則，
+ * 令舊版嗰條被靜靜刪走（規則跌到得返新版本）。
+ */
+export function buildScheduleVersionWithCarryForward<T extends LessonScheduleSlotRule>(
+  existingRules: T[],
+  newRules: Array<
+    Omit<LessonScheduleSlotRule, "effectiveDate" | "createdAt"> & {
+      effectiveDate?: string;
+      id?: string;
+      createdAt?: number;
+    }
+  >,
+  effectiveDate: string,
+): T[] {
+  const target = String(effectiveDate ?? "").trim();
+  if (!target) return existingRules;
+
+  // 同一生效日 = 編輯現有版本：保留該版本其他規則，只係合併新嗰條。
+  const sameVersion = existingRules.filter((r) => r.effectiveDate === target);
+  const others = existingRules.filter((r) => r.effectiveDate !== target);
+
+  // 上一個版本（< target 最晚生效日）嘅規則；即係新生效日之前嘅最後一版。
+  const previousVersionDate = getActiveScheduleVersionDate(others, target);
+  const previousRules = previousVersionDate
+    ? others.filter((r) => r.effectiveDate === previousVersionDate)
+    : [];
+
+  // 承接：上一版規則搬到新生效日，但換上新 id（每版獨立）。
+  const carried: T[] = previousRules.map((r) => ({
+    ...r,
+    effectiveDate: target,
+    id: scheduleRuleIdForVersion(r, target),
+  }));
+  // 同一格 = 星期几＋時間（房間可變）。
+  const carriedBySlot = new Map(carried.map((r) => [scheduleWeekdayTimeKey(r), r]));
+
+  const added: T[] = [];
+  for (const r of newRules) {
+    const slotKey = scheduleWeekdayTimeKey(r);
+    const existing = carriedBySlot.get(slotKey);
+    if (existing) {
+      // 同一格：當作取代，保留承接規則嘅新 id（唔會撞 id）。
+      const idx = carried.findIndex((c) => scheduleWeekdayTimeKey(c) === slotKey);
+      if (idx >= 0) {
+        carried[idx] = {
+          ...existing,
+          ...r,
+          effectiveDate: target,
+          id: existing.id ?? r.id,
+          createdAt: r.createdAt ?? existing.createdAt,
+        } as T;
+      }
+      continue;
+    }
+    added.push({ ...r, effectiveDate: target } as T);
+  }
+
+  // 編輯現有版本：原本該版本嘅規則 + 新增嗰條（同格取代）。
+  const mergedSameVersion = mergeRulesIntoVersion(sameVersion, added);
+  if (sameVersion.length > 0) {
+    return [...others, ...mergedSameVersion];
+  }
+
+  return [...others, ...carried, ...added];
+}
+
+/**
+ * 由上一版規則 id 推導新版本 id。
+ *
+ * 實測資料用 `...-MMDD` suffix 標明生效日（例如 `may26-tutor-00040-_|06_00_PM|B-0501`
+ * → `...-0601`），所以沿用同一格式：保留 base id，只換生效日 suffix。
+ * id 冇 suffix 嘅（timestamp 形式）就加返一個，避免同上一版撞 id。
+ */
+export function scheduleRuleIdForVersion(
+  rule: { id?: string; weekday: string; time: string; room: string },
+  effectiveDate: string,
+): string {
+  const base = String(rule.id ?? "").trim();
+  const suffix = effectiveDateSuffix(effectiveDate);
+  if (!base) return `${scheduleRuleSlotIdToken(rule)}-${suffix}`;
+  if (base.endsWith(`-${suffix}`)) return base;
+
+  const m = /^(.*)-(\d{4})$/.exec(base);
+  if (m && m[2].length === 4) {
+    return `${m[1]}-${suffix}`;
+  }
+  return `${base}-${suffix}`;
+}
+
+/** 生效日 → id suffix（MMDD）。 */
+export function effectiveDateSuffix(effectiveDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(effectiveDate ?? "").trim());
+  if (!m) return "0000";
+  return `${m[2]}${m[3]}`;
+}
+
+/** 同星期几＋時間 = 同一格課堂（房間可以改）。 */
+export function scheduleWeekdayTimeKey(rule: { weekday: string; time: string }): string {
+  return `${normalizeScheduleWeekday(rule.weekday)}|${String(rule.time).trim()}`;
+}
+
+/** 將新規則合併入同一版本：同星期几＋時間者取代，其餘附加。 */
+function mergeRulesIntoVersion<T extends LessonScheduleSlotRule>(
+  versionRules: T[],
+  newRules: T[],
+): T[] {
+  if (!newRules.length) return versionRules;
+  const merged = [...versionRules];
+  for (const r of newRules) {
+    const key = scheduleWeekdayTimeKey(r);
+    const idx = merged.findIndex((c) => scheduleWeekdayTimeKey(c) === key);
+    if (idx >= 0) {
+      merged[idx] = { ...merged[idx], ...r, id: merged[idx].id ?? r.id };
+    } else {
+      merged.push(r);
+    }
+  }
+  return merged;
+}
+
 /** 當日適用的全部規則（同一版本可含同一星期几多個時段）。 */
 export function getActiveScheduleRulesForDate<T extends LessonScheduleVersionRule>(
   sortedRulesAsc: T[],
