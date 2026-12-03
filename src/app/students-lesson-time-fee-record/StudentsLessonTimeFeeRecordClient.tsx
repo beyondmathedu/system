@@ -44,6 +44,10 @@ import {
   type StudentFeeTierSettings,
 } from "@/lib/studentFeeTierSettings";
 import {
+  sortFeePriceTables,
+  type FeePriceTable,
+} from "@/lib/studentFeePriceTables";
+import {
   getPriorMonthMakeupWindow,
   getUpcomingUntickedDates,
   type Lesson2026Record,
@@ -963,6 +967,19 @@ export default function StudentsLessonTimeFeeRecordPage({
         },
   );
   const [feeTierSaveMsg, setFeeTierSaveMsg] = useState("");
+  /** Per-academic-year price tables (draft for the editor panel). */
+  const [priceTablesDraft, setPriceTablesDraft] = useState<FeePriceTable[]>(() =>
+    sortFeePriceTables(initialHydrated.feeTierBundle?.priceTables ?? []),
+  );
+  const [priceTablesSaveMsg, setPriceTablesSaveMsg] = useState("");
+  const [priceTablesBusy, setPriceTablesBusy] = useState(false);
+  const [priceTablesTableMissing, setPriceTablesTableMissing] = useState(false);
+  /** Academic year to use when clicking "Add year". */
+  const [nextPriceTableYear, setNextPriceTableYear] = useState(() => {
+    const known = sortFeePriceTables(initialHydrated.feeTierBundle?.priceTables ?? []);
+    const last = known.length ? known[known.length - 1].academicStartYear : 2026;
+    return last + 1;
+  });
   const [openingBalanceSaveMsg, setOpeningBalanceSaveMsg] = useState(
     () => initialHydrated.openingBalanceSaveMsg,
   );
@@ -1564,6 +1581,84 @@ export default function StudentsLessonTimeFeeRecordPage({
     notifyScheduleCachesStale("fee");
     window.setTimeout(() => setFeeTierSaveMsg(""), 2800);
   }, [feeTierDraft]);
+
+  /** Add a new academic-year price table, seeded from the previous year's prices. */
+  const addPriceTable = useCallback((academicStartYear: number) => {
+    setPriceTablesDraft((prev) => {
+      if (prev.some((t) => t.academicStartYear === academicStartYear)) return prev;
+      const previous = prev.find((t) => t.academicStartYear < academicStartYear);
+      const template = previous ?? prev[prev.length - 1];
+      const legacy = template
+        ? { ...template.legacy }
+        : { ...DEFAULT_FEE_TIER_BUNDLE.legacy };
+      const current = template
+        ? { ...template.current }
+        : { ...DEFAULT_FEE_TIER_BUNDLE.current };
+      const next: FeePriceTable = {
+        academicStartYear,
+        effectiveFrom: `${academicStartYear}-09`,
+        globalPriceSwitchDate: `${academicStartYear}-09-01`,
+        legacy,
+        current,
+        currentPriceStudentIds: "",
+        note: "",
+      };
+      return sortFeePriceTables([...prev, next]);
+    });
+  }, []);
+
+  /** Remove an academic-year price table. */
+  const removePriceTable = useCallback((academicStartYear: number) => {
+    setPriceTablesDraft((prev) =>
+      sortFeePriceTables(prev.filter((t) => t.academicStartYear !== academicStartYear)),
+    );
+  }, []);
+
+  /** Patch one field of one academic-year price table. */
+  const patchPriceTable = useCallback(
+    (academicStartYear: number, patch: Partial<FeePriceTable>) => {
+      setPriceTablesDraft((prev) =>
+        sortFeePriceTables(
+          prev.map((t) => (t.academicStartYear === academicStartYear ? { ...t, ...patch } : t)),
+        ),
+      );
+    },
+    [],
+  );
+
+  /** Persist the per-year price tables. */
+  const savePriceTables = useCallback(async () => {
+    setPriceTablesBusy(true);
+    setPriceTablesSaveMsg("");
+    try {
+      const res = await fetch("/api/students-lesson-fee-record/price-tables", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tables: priceTablesDraft }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        tableMissing?: boolean;
+      };
+      if (!body.ok) {
+        setPriceTablesSaveMsg(body.error ?? "Save failed");
+        if (body.tableMissing) setPriceTablesTableMissing(true);
+        return;
+      }
+      const saved = sortFeePriceTables(priceTablesDraft);
+      setPriceTablesDraft(saved);
+      setFeeTierBundle((b) => ({ ...b, priceTables: saved }));
+      setPriceTablesSaveMsg("Saved + cloud");
+      notifyScheduleCachesStale("fee");
+      window.setTimeout(() => setPriceTablesSaveMsg(""), 2800);
+    } catch (e) {
+      setPriceTablesSaveMsg(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setPriceTablesBusy(false);
+    }
+  }, [priceTablesDraft]);
 
   const syncZohoSubmitted = useCallback(
     async (opts?: { studentIds?: string[]; idOnly?: boolean }) => {
@@ -2907,6 +3002,190 @@ export default function StudentsLessonTimeFeeRecordPage({
                   {feeTierSaveMsg ? (
                     <span className="text-[12.1px] font-medium text-slate-700">{feeTierSaveMsg}</span>
                   ) : null}
+                </div>
+              </details>
+
+              <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50/90 p-3 text-[13.2px]">
+                <summary className="cursor-pointer select-none font-semibold text-slate-800">
+                  Price tables by academic year（逐年價目表）
+                </summary>
+                <p className="mt-2 text-[12.1px] leading-snug text-slate-600">
+                  每個學年一張價目表（學年 = 9 月 1 日起）。改 2028 嘅價**唔會**影響 2026／2027
+                  嘅已出賬欠款。學年以 9 月 1 日為界：2028 學年 = 2028-09 至 2029-08。
+                </p>
+                <p className="mt-1 text-[12.1px] leading-snug text-slate-600">
+                  表內仍然分 Legacy（舊生）／Current（新生、9·1 後全員）；Student whitelist 同
+                  All switch date 只影響**該學年之內**嘅月份。
+                </p>
+                {priceTablesTableMissing ? (
+                  <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[12.1px] text-amber-900">
+                    未能寫入 <code>app_student_fee_price_tables</code>（資料庫 migration 未套用？）。
+                    現時仍然用緊舊嘅 Legacy／Current 設定。
+                  </p>
+                ) : null}
+                <div className="mt-3 space-y-3">
+                  {priceTablesDraft.length === 0 ? (
+                    <p className="text-[12.1px] text-slate-500">
+                      未設定逐年價目表（會沿用舊嘅 Legacy／Current 設定）。
+                    </p>
+                  ) : null}
+                  {priceTablesDraft.map((t) => (
+                    <div
+                      key={t.academicStartYear}
+                      className="rounded-md border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          {t.academicStartYear}–{String(t.academicStartYear + 1).slice(-2)} 學年
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => removePriceTable(t.academicStartYear)}
+                          className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                        >
+                          刪除
+                        </button>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <label className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 whitespace-nowrap text-[12.1px] font-semibold text-slate-500">
+                            生效月
+                          </span>
+                          <input
+                            type="month"
+                            value={t.effectiveFrom}
+                            onChange={(e) =>
+                              patchPriceTable(t.academicStartYear, {
+                                effectiveFrom: e.target.value || t.effectiveFrom,
+                              })
+                            }
+                            className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[13.2px]"
+                            suppressHydrationWarning
+                          />
+                        </label>
+                        <label className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 whitespace-nowrap text-[12.1px] font-semibold text-slate-500">
+                            All switch
+                          </span>
+                          <input
+                            type="date"
+                            value={t.globalPriceSwitchDate}
+                            onChange={(e) =>
+                              patchPriceTable(t.academicStartYear, {
+                                globalPriceSwitchDate: e.target.value || t.globalPriceSwitchDate,
+                              })
+                            }
+                            className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[13.2px]"
+                            suppressHydrationWarning
+                          />
+                        </label>
+                        <label className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 whitespace-nowrap text-[12.1px] font-semibold text-slate-500">
+                            Discount from (≥N 堂)
+                          </span>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            value={t.legacy.lesson_tier_break_after}
+                            onChange={(e) => {
+                              const br = Math.min(
+                                24,
+                                Math.max(1, Math.floor(Number(e.target.value) || 8)),
+                              );
+                              patchPriceTable(t.academicStartYear, {
+                                legacy: { ...t.legacy, lesson_tier_break_after: br },
+                                current: { ...t.current, lesson_tier_break_after: br },
+                              });
+                            }}
+                            className="w-11 shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right text-[14.52px] tabular-nums"
+                            suppressHydrationWarning
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-2 rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Legacy（舊生）
+                        </p>
+                        <FeeTierPriceFields
+                          tiers={t.legacy}
+                          onPatch={(patch) =>
+                            patchPriceTable(t.academicStartYear, {
+                              legacy: { ...t.legacy, ...patch },
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="mt-2 rounded border border-sky-200 bg-sky-50/40 px-2 py-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-sky-800">
+                          Current（新生 / 9·1 後全員）
+                        </p>
+                        <FeeTierPriceFields
+                          tiers={t.current}
+                          onPatch={(patch) =>
+                            patchPriceTable(t.academicStartYear, {
+                              current: { ...t.current, ...patch },
+                            })
+                          }
+                        />
+                      </div>
+                      <label className="mt-2 flex min-w-0 flex-col gap-1">
+                        <span className="text-[12.1px] font-semibold text-slate-500">
+                          Students on new price（學號，一行一個或逗號分隔）
+                        </span>
+                        <textarea
+                          rows={3}
+                          placeholder={"00150\n00152"}
+                          value={t.currentPriceStudentIds}
+                          onChange={(e) =>
+                            patchPriceTable(t.academicStartYear, {
+                              currentPriceStudentIds: e.target.value,
+                            })
+                          }
+                          className="min-h-[4rem] w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-[13.2px] tabular-nums leading-snug"
+                          suppressHydrationWarning
+                        />
+                      </label>
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex min-w-0 items-center gap-1.5">
+                      <span className="shrink-0 whitespace-nowrap text-[12.1px] font-semibold text-slate-500">
+                        新增學年
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        defaultValue={nextPriceTableYear}
+                        onChange={(e) =>
+                          setNextPriceTableYear(
+                            Math.max(2026, Math.floor(Number(e.target.value) || 2026)),
+                          )
+                        }
+                        className="w-16 shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right text-[13.2px] tabular-nums"
+                        suppressHydrationWarning
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => addPriceTable(nextPriceTableYear)}
+                      className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13.2px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Add year
+                    </button>
+                    <button
+                      type="button"
+                      disabled={priceTablesBusy || priceTablesDraft.length === 0}
+                      onClick={() => void savePriceTables()}
+                      className="rounded-md bg-[#1d76c2] px-3 py-1.5 text-[13.2px] font-semibold text-white shadow-sm hover:bg-[#1663a3] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {priceTablesBusy ? "Saving…" : "Save price tables"}
+                    </button>
+                    {priceTablesSaveMsg ? (
+                      <span className="text-[12.1px] font-medium text-slate-700">
+                        {priceTablesSaveMsg}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </details>
             </div>

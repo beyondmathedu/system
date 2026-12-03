@@ -1,5 +1,11 @@
 import { supabase } from "@/lib/supabase";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  coerceFeePriceTables,
+  sortFeePriceTables,
+  toFeeMonthKey,
+  type FeePriceTable,
+} from "@/lib/studentFeePriceTables";
 
 export type StudentFeeTierSettings = {
   f_low_tier_1_8: number;
@@ -17,6 +23,12 @@ export type StudentFeeTierBundle = {
   globalPriceSwitchDate: string;
   /** Student ids (one per line) that use current tiers before global switch; others stay legacy. */
   currentPriceStudentIds: string;
+  /**
+   * Per-academic-year price tables. When present these take priority over the
+   * legacy/current pair above, so raising a future year's price does not
+   * change earlier years. See {@link resolveFeeTierSettingsForStudent}.
+   */
+  priceTables?: FeePriceTable[];
 };
 
 export const DEFAULT_LEGACY_FEE_TIER_SETTINGS: StudentFeeTierSettings = {
@@ -50,7 +62,7 @@ const LS_KEY = "beyondmath:student_fee_tier_settings:v2";
 
 function tierFromRow(
   row: Record<string, unknown>,
-  prefix: "" | "current_",
+  prefix: "" | "current_" | "legacy_",
   defaults: StudentFeeTierSettings,
 ): StudentFeeTierSettings {
   const num = (k: string, d: number) => {
@@ -102,6 +114,83 @@ export function coerceStudentFeeTierBundle(row: Record<string, unknown>): Studen
       DEFAULT_FEE_TIER_BUNDLE.globalPriceSwitchDate,
     ),
   };
+}
+
+const PRICE_TABLES_TABLE = "app_student_fee_price_tables";
+
+/** Load the per-year price tables (empty array when the table is missing). */
+export async function loadStudentFeePriceTables(
+  client: SupabaseClient,
+): Promise<FeePriceTable[]> {
+  const { data, error } = await client
+    .from(PRICE_TABLES_TABLE)
+    .select("*")
+    .order("academic_start_year", { ascending: true });
+  if (error) {
+    // Table not deployed yet → the app falls back to the legacy/current bundle.
+    if (
+      error.message.toLowerCase().includes("does not exist") ||
+      error.message.toLowerCase().includes("schema cache") ||
+      error.message.toLowerCase().includes("could not find")
+    ) {
+      return [];
+    }
+    throw new Error(error.message);
+  }
+  return coerceFeePriceTables((data ?? []) as Array<Record<string, unknown>>);
+}
+
+/** Replace all per-year price tables with the given set. */
+export async function replaceStudentFeePriceTables(
+  client: SupabaseClient,
+  tables: readonly FeePriceTable[],
+): Promise<{ ok: boolean; error?: string; tableMissing?: boolean }> {
+  const rows = sortFeePriceTables(tables).map((t) => ({
+    academic_start_year: t.academicStartYear,
+    effective_from: `${toFeeMonthKey(t.effectiveFrom)}-01`,
+    global_price_switch_date: t.globalPriceSwitchDate,
+    legacy_f_low_tier_1_8: t.legacy.f_low_tier_1_8,
+    legacy_f_low_tier_9_plus: t.legacy.f_low_tier_9_plus,
+    legacy_f_high_tier_1_8: t.legacy.f_high_tier_1_8,
+    legacy_f_high_tier_9_plus: t.legacy.f_high_tier_9_plus,
+    current_f_low_tier_1_8: t.current.f_low_tier_1_8,
+    current_f_low_tier_9_plus: t.current.f_low_tier_9_plus,
+    current_f_high_tier_1_8: t.current.f_high_tier_1_8,
+    current_f_high_tier_9_plus: t.current.f_high_tier_9_plus,
+    current_price_student_ids: t.currentPriceStudentIds,
+    lesson_tier_break_after: t.legacy.lesson_tier_break_after,
+    note: t.note ?? "",
+    updated_at: new Date().toISOString(),
+  }));
+
+  const { error: delErr } = await client
+    .from(PRICE_TABLES_TABLE)
+    .delete()
+    .neq("academic_start_year", -1);
+  if (delErr) {
+    return {
+      ok: false,
+      error: delErr.message,
+      tableMissing:
+        delErr.message.toLowerCase().includes("does not exist") ||
+        delErr.message.toLowerCase().includes("schema cache"),
+    };
+  }
+  if (!rows.length) return { ok: true };
+
+  const { error } = await client.from(PRICE_TABLES_TABLE).upsert(rows, {
+    onConflict: "academic_start_year",
+  });
+  if (error) {
+    return {
+      ok: false,
+      error: error.message,
+      tableMissing:
+        error.message.toLowerCase().includes("does not exist") ||
+        error.message.toLowerCase().includes("schema cache"),
+    };
+  }
+  return { ok: true };
 }
 
 function readFeeTierBundleFromLocalStorage(): StudentFeeTierBundle | null {
@@ -160,11 +249,27 @@ function bundleToDbRow(bundle: StudentFeeTierBundle): Record<string, unknown> {
 export async function loadStudentFeeTierSettingsAdmin(
   admin: SupabaseClient,
 ): Promise<StudentFeeTierBundle> {
-  const { data, error } = await admin.from(TABLE).select("*").eq("id", ROW_ID).maybeSingle();
+  const [base, priceTables] = await Promise.all([
+    admin.from(TABLE).select("*").eq("id", ROW_ID).maybeSingle(),
+    loadStudentFeePriceTables(admin),
+  ]);
+  const { data, error } = base;
   if (!error && data) {
-    return coerceStudentFeeTierBundle(data as Record<string, unknown>);
+    const bundle = coerceStudentFeeTierBundle(data as Record<string, unknown>);
+    // Per-year tables take priority; when the table is not deployed the bundle
+    // keeps the legacy/current behaviour.
+    if (priceTables.length) {
+      return { ...bundle, priceTables };
+    }
+    return bundle;
   }
-  return { ...DEFAULT_FEE_TIER_BUNDLE, legacy: { ...DEFAULT_FEE_TIER_BUNDLE.legacy }, current: { ...DEFAULT_FEE_TIER_BUNDLE.current } };
+  const fallback: StudentFeeTierBundle = {
+    ...DEFAULT_FEE_TIER_BUNDLE,
+    legacy: { ...DEFAULT_FEE_TIER_BUNDLE.legacy },
+    current: { ...DEFAULT_FEE_TIER_BUNDLE.current },
+  };
+  if (priceTables.length) return { ...fallback, priceTables };
+  return fallback;
 }
 
 /** 先讀資料庫；無表或失敗則讀本機；再唔得用預設。 */
