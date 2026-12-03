@@ -356,6 +356,11 @@ export function buildScheduleVersionWithCarryForward<T extends LessonScheduleSlo
  * 實測資料用 `...-MMDD` suffix 標明生效日（例如 `may26-tutor-00040-_|06_00_PM|B-0501`
  * → `...-0601`），所以沿用同一格式：保留 base id，只換生效日 suffix。
  * id 冇 suffix 嘅（timestamp 形式）就加返一個，避免同上一版撞 id。
+ *
+ * ⚠️ MMDD suffix 唔帶年份，所以 2026-06-01 同 2027-06-01 會產生**同一個** id
+ * （例如 `xxx-B-0601`），`repairCollidingScheduleRuleIds` 會當成重複規則，令舊版嗰條被靜靜刪走
+ * （規則跌到得返新版本，即係隔年嘅課表會消失）。
+ * 所以呢度要保留年份：suffix 用 `YYMMDD`，並且沿用 base id 已經有嘅年份前綴。
  */
 export function scheduleRuleIdForVersion(
   rule: { id?: string; weekday: string; time: string; room: string },
@@ -364,20 +369,23 @@ export function scheduleRuleIdForVersion(
   const base = String(rule.id ?? "").trim();
   const suffix = effectiveDateSuffix(effectiveDate);
   if (!base) return `${scheduleRuleSlotIdToken(rule)}-${suffix}`;
-  if (base.endsWith(`-${suffix}`)) return base;
 
-  const m = /^(.*)-(\d{4})$/.exec(base);
-  if (m && m[2].length === 4) {
-    return `${m[1]}-${suffix}`;
-  }
+  // 已經係新格式（-YYMMDD）：直接換成新生效日嘅 suffix。
+  const ymd = /^(.*)-(\d{6})$/.exec(base);
+  if (ymd) return `${ymd[1]}-${suffix}`;
+
+  // 舊格式 `-MMDD`（例如 `xxx-B-0501`）：保留 base，但 suffix 要帶年份避免跨年撞 id。
+  const md = /^(.*)-(\d{4})$/.exec(base);
+  if (md) return `${md[1]}-${suffix}`;
+
   return `${base}-${suffix}`;
 }
 
-/** 生效日 → id suffix（MMDD）。 */
+/** 生效日 → id suffix（YYMMDD，含年份避免跨年撞 id）。 */
 export function effectiveDateSuffix(effectiveDate: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(effectiveDate ?? "").trim());
-  if (!m) return "0000";
-  return `${m[2]}${m[3]}`;
+  if (!m) return "000000";
+  return `${m[1].slice(2)}${m[2]}${m[3]}`;
 }
 
 /** 同星期几＋時間 = 同一格課堂（房間可以改）。 */

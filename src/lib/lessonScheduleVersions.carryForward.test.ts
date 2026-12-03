@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildScheduleVersionWithCarryForward,
+  effectiveDateSuffix,
   getActiveScheduleRulesForDate,
   getActiveScheduleVersionDate,
   repairCollidingScheduleRuleIds,
@@ -90,7 +91,7 @@ describe("buildScheduleVersionWithCarryForward", () => {
     );
 
     const carried = next.find((r) => r.effectiveDate === "2026-06-01" && r.weekday === "二");
-    expect(carried?.id).toBe("may26-tutor-00040-_|06_00_PM|B-0601");
+    expect(carried?.id).toBe("may26-tutor-00040-_|06_00_PM|B-260601");
     expect(carried?.id).not.toBe(existing[0].id);
 
     // The repair step must keep BOTH versions.
@@ -147,7 +148,7 @@ describe("buildScheduleVersionWithCarryForward", () => {
     const active = getActiveScheduleRulesForDate(next, "2026-09-01");
     // Carries from the 2026-07-01 version only (r1 is not carried forward).
     expect(active.map((r) => r.weekday).sort()).toEqual(["三", "五"]);
-    expect(active.find((r) => r.weekday === "三")?.id).toBe("r2-0901");
+    expect(active.find((r) => r.weekday === "三")?.id).toBe("r2-260901");
   });
 
   it("returns the original rules when no effective date is given", () => {
@@ -163,5 +164,56 @@ describe("buildScheduleVersionWithCarryForward", () => {
       "2027-01-01",
     );
     expect(getActiveScheduleVersionDate(next, "2027-03-01")).toBe("2027-01-01");
+  });
+
+  it("uses a year-scoped suffix so different years never collide", () => {
+    expect(effectiveDateSuffix("2026-06-01")).toBe("260601");
+    expect(effectiveDateSuffix("2027-06-01")).toBe("270601");
+    expect(effectiveDateSuffix("2028-06-01")).toBe("280601");
+  });
+
+  it("does not collide when the same slot is versioned in 2026 and 2027", () => {
+    let existing: Rule[] = [
+      rule({ id: "may26-tutor-00040-_|04_30_PM|B", weekday: "一", time: "04:30 PM" }),
+    ];
+    existing = buildScheduleVersionWithCarryForward(
+      existing,
+      [{ id: "x", weekday: "三", time: "06:00 PM", room: "Hope" }],
+      "2026-06-01",
+    );
+    existing = buildScheduleVersionWithCarryForward(
+      existing,
+      [{ id: "y", weekday: "三", time: "06:00 PM", room: "Hope" }],
+      "2027-06-01",
+    );
+
+    const ids = existing.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const { rules, repairedCount } = repairCollidingScheduleRuleIds(existing);
+    expect(repairedCount).toBe(0);
+    expect(rules).toHaveLength(existing.length);
+  });
+
+  it("keeps every year version intact across 2026 → 2029", () => {
+    let existing: Rule[] = [
+      rule({ id: "may26-tutor-00040-_|04_30_PM|B", weekday: "一", time: "04:30 PM" }),
+    ];
+    for (const year of [2026, 2027, 2028, 2029]) {
+      existing = buildScheduleVersionWithCarryForward(
+        existing,
+        [{ id: `new-${year}`, weekday: "三", time: "06:00 PM", room: "Hope" }],
+        `${year}-06-01`,
+      );
+    }
+
+    const ids = existing.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const { rules, repairedCount } = repairCollidingScheduleRuleIds(existing);
+    expect(repairedCount).toBe(0);
+    expect(rules).toHaveLength(existing.length);
+    for (const year of [2026, 2027, 2028, 2029]) {
+      expect(rules.some((r) => r.effectiveDate.startsWith(`${year}-`))).toBe(true);
+    }
   });
 });
