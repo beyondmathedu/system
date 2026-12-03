@@ -38,6 +38,15 @@ import {
 } from "@/lib/lessonDataServer";
 import { loadYearScheduleData, normalizeLessonRecords } from "@/lib/yearScheduleData.server";
 import { loadStudentsGradeContext } from "@/lib/studentsGradeContext.server";
+import {
+  feeSheetStartMonthForYear,
+  feeSheetYears,
+  priorFeeSheetMonths,
+} from "@/lib/feeSheetPeriods";
+import {
+  FEE_OPENING_BALANCE_AS_OF_MONTH,
+  FEE_OPENING_BALANCE_AS_OF_YEAR,
+} from "@/lib/studentFeeOpeningBalanceCore";
 import { TUTOR_STATUS_INACTIVE } from "@/lib/tutorConstants";
 import type { DayTimetableFeePaymentTone } from "@/lib/dayTimetableStyleSettings";
 import { loadDayTimetableStyleSettings } from "@/lib/dayTimetableStyleSettings.server";
@@ -98,10 +107,6 @@ const EMPTY_YEAR_STATE: YearLessonState = {
   rescheduleEntries: [],
   extraEntries: [],
 };
-const FEE_SYSTEM_START_YEAR = 2026;
-const FEE_SYSTEM_START_MONTH = 5;
-const FEE_OPENING_BALANCE_AS_OF_YEAR = 2026;
-const FEE_OPENING_BALANCE_AS_OF_MONTH = 4;
 const HK_WEEKDAY_SHORT_TO_CN: Record<string, string> = {
   Mon: "一",
   Tue: "二",
@@ -203,9 +208,6 @@ function toHkIsoDateFromMs(ms: number) {
   return `${y}-${m}-${d}`;
 }
 
-function feeSystemStartMonth1to12(sheetYear: number): number {
-  return sheetYear === FEE_SYSTEM_START_YEAR ? FEE_SYSTEM_START_MONTH : 1;
-}
 
 function buildBaseLessonCountsByWeekdayForMonth(year: number, month1to12: number): Record<string, number> {
   const out: Record<string, number> = {
@@ -274,12 +276,13 @@ function buildFeePaymentToneByStudentId(
 ): Record<string, DayTimetableFeePaymentTone> {
   const amountByKey = new Map<string, number>();
   const pricingByKey = new Map<string, { lessonUnitPrice: number; feePricingGrade: string }>();
-  const baseByMonth = new Map<number, Record<string, number>>();
-  const getBaseCounts = (m: number) => {
-    const cached = baseByMonth.get(m);
+  const baseByMonth = new Map<string, Record<string, number>>();
+  const getBaseCounts = (year: number, m: number) => {
+    const cacheKey = `${year}-${m}`;
+    const cached = baseByMonth.get(cacheKey);
     if (cached) return cached;
-    const built = buildBaseLessonCountsByWeekdayForMonth(refYear, m);
-    baseByMonth.set(m, built);
+    const built = buildBaseLessonCountsByWeekdayForMonth(year, m);
+    baseByMonth.set(cacheKey, built);
     return built;
   };
   for (const r of feeRows) {
@@ -339,34 +342,39 @@ function buildFeePaymentToneByStudentId(
       if (y !== refYear || mo < 1 || mo > 12) continue;
       extraCountByMonth.set(mo, (extraCountByMonth.get(mo) ?? 0) + 1);
     }
-    const feeStartMonth = feeSystemStartMonth1to12(refYear);
+    // Prior months = fee system start → month before the reference month (across years),
+    // so a 2027 sheet still carries the 2026 arrears.
+    const priorMonths = priorFeeSheetMonths(refYear, refMonth);
 
     let priorExpected = 0;
     let submittedBefore = 0;
-    for (let m = feeStartMonth; m < refMonth; m += 1) {
-      const base = getBaseCounts(m);
+    for (const prior of priorMonths) {
+      const py = prior.year;
+      const m = prior.month;
+      const base = getBaseCounts(py, m);
       const lessonCount =
-        weekdays.reduce((sum, wd) => sum + (base[wd] ?? 0), 0) + (extraCountByMonth.get(m) ?? 0);
-      const pricing = pricingFor(key, refYear, m);
+        weekdays.reduce((sum, wd) => sum + (base[wd] ?? 0), 0) +
+        (py === refYear ? (extraCountByMonth.get(m) ?? 0) : 0);
+      const pricing = pricingFor(key, py, m);
       const gradeFor = gradeForFeePricing(
         String(st.grade ?? ""),
-        refYear,
+        py,
         m,
         pricing.feePricingGrade,
         heldBackYearsByStudentId[key],
         gradeHistoryByStudentId[key],
       );
-      const tier = resolveFeeTierSettingsForStudent(feeTierBundle, st.id, refYear, m);
+      const tier = resolveFeeTierSettingsForStudent(feeTierBundle, st.id, py, m);
       const expected = sumSlotTuitionHkdByLessonCount({
         lessonCount,
         gradeFor,
         feeTierSettings: tier,
       });
       priorExpected += expected;
-      submittedBefore += amountFor(key, refYear, m);
+      submittedBefore += amountFor(key, py, m);
     }
 
-    const baseCurrent = getBaseCounts(refMonth);
+    const baseCurrent = getBaseCounts(refYear, refMonth);
     const currentLessonCount =
       weekdays.reduce((sum, wd) => sum + (baseCurrent[wd] ?? 0), 0) + (extraCountByMonth.get(refMonth) ?? 0);
     const currentPricing = pricingFor(key, refYear, refMonth);
@@ -389,7 +397,8 @@ function buildFeePaymentToneByStudentId(
       gradeFor: currentGradeFor,
       feeTierSettings: currentTier,
     });
-    const opening = refYear === FEE_OPENING_BALANCE_AS_OF_YEAR ? Number(openingBalanceByStudentId[key] ?? 0) || 0 : 0;
+    // Opening balance is the 2026/04 base → applies to every sheet year from 2026 on.
+    const opening = refYear >= FEE_OPENING_BALANCE_AS_OF_YEAR ? Number(openingBalanceByStudentId[key] ?? 0) || 0 : 0;
     const balanceBefore = opening + priorExpected - submittedBefore;
     const totalDue = balanceBefore + currentExpected;
     const balanceDue = totalDue - currentSubmitted;
@@ -820,16 +829,19 @@ async function fetchDayTimetablePayloadUncached(
 
   let feePaymentToneByStudentId: Record<string, DayTimetableFeePaymentTone> = {};
   if (!regularOnly && timetableStudentIds.length > 0) {
-    const feeStartMonth = feeSystemStartMonth1to12(year);
-    const [{ data: feeRowsAll }, { data: openingRows }] = await Promise.all([
+    const feeYears = feeSheetYears(year);
+    const feeRowQueries = feeYears.map((feeYear) =>
       supabase
         .from("student_monthly_fee_records")
         .select("student_id, year, month, submitted_amount, lesson_unit_price, fee_pricing_grade")
-        .eq("year", year)
-        .gte("month", feeStartMonth)
-        .lte("month", month)
+        .eq("year", feeYear)
+        .gte("month", feeSheetStartMonthForYear(feeYear))
+        .lte("month", feeYear === year ? month : 12)
         .in("student_id", timetableStudentIds),
-      year === FEE_OPENING_BALANCE_AS_OF_YEAR
+    );
+    const [{ data: openingRows }, ...feeRowResults] = await Promise.all([
+
+      year >= FEE_OPENING_BALANCE_AS_OF_YEAR
         ? supabase
             .from("student_fee_opening_balances")
             .select("student_id, opening_balance")
@@ -837,7 +849,9 @@ async function fetchDayTimetablePayloadUncached(
             .eq("as_of_month", FEE_OPENING_BALANCE_AS_OF_MONTH)
             .in("student_id", timetableStudentIds)
         : Promise.resolve({ data: [] }),
+      ...feeRowQueries,
     ]);
+    const feeRowsAll = feeRowResults.flatMap((r) => r.data ?? []);
 
     const openingBalanceByStudentId: Record<string, number> = {};
     for (const row of (openingRows ?? []) as Array<{ student_id?: string; opening_balance?: number | null }>) {

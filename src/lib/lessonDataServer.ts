@@ -5,6 +5,10 @@ import {
   FEE_OPENING_BALANCE_AS_OF_YEAR,
 } from "@/lib/studentFeeOpeningBalance";
 import {
+  feeSheetStartMonthForYear,
+  feeSheetYears,
+} from "@/lib/feeSheetPeriods";
+import {
   DEFAULT_LESSON_YEAR_STATE,
   parseLessonYearStateDbRow,
   type StudentLesson2026State,
@@ -53,11 +57,8 @@ export { EMPTY_STUDENT_EXAM_INFO } from "@/lib/studentExamInfo";
 
 export type FeeRecordBootstrapRow = ReturnType<typeof normalizeFeeRecordRow>;
 
-const FEE_SYSTEM_START_YEAR = 2026;
-const FEE_SYSTEM_START_MONTH = 5;
-
 export function feeSystemStartMonth1to12(sheetYear: number): number {
-  return sheetYear === FEE_SYSTEM_START_YEAR ? FEE_SYSTEM_START_MONTH : 1;
+  return feeSheetStartMonthForYear(sheetYear);
 }
 
 export function monthEndIso(year: number, month1to12: number): string {
@@ -413,24 +414,51 @@ export async function loadStudentMonthlyFeeRecordsInMonthRangeServer(
   },
 ): Promise<FeeRecordBootstrapRow[]> {
   const { studentIds, year, monthFrom, monthTo } = params;
-  if (!studentIds.length || monthTo < monthFrom) return [];
+  return loadStudentMonthlyFeeRecordsForRangesServer(supabase, [
+    { year, monthFrom, monthTo },
+  ], studentIds);
+}
+
+/**
+ * Fee rows for several year/month ranges at once (used when a sheet year is
+ * after the fee system start year, so prior-year arrears must be included).
+ */
+export async function loadStudentMonthlyFeeRecordsForRangesServer(
+  supabase: SupabaseClient,
+  ranges: Array<{ year: number; monthFrom: number; monthTo: number }>,
+  studentIds: string[],
+): Promise<FeeRecordBootstrapRow[]> {
+  if (!studentIds.length) return [];
+  const usable = ranges.filter((r) => r.monthTo >= r.monthFrom);
+  if (!usable.length) return [];
 
   async function loadWithSelect(select: string) {
     const { data, error } = await fetchRowsInChunks<Record<string, unknown>>({
       ids: studentIds,
       concurrency: 8,
       query: async (chunk) => {
-        const result = await supabase
-          .from("student_monthly_fee_records")
-          .select(select)
-          .eq("year", year)
-          .gte("month", monthFrom)
-          .lte("month", monthTo)
-          .in("student_id", chunk);
-        return {
-          data: (result.data ?? []) as unknown as Record<string, unknown>[],
-          error: result.error,
-        };
+        const results = await Promise.all(
+          usable.map(async (range) => {
+            const result = await supabase
+              .from("student_monthly_fee_records")
+              .select(select)
+              .eq("year", range.year)
+              .gte("month", range.monthFrom)
+              .lte("month", range.monthTo)
+              .in("student_id", chunk);
+            return {
+              data: (result.data ?? []) as unknown as Record<string, unknown>[],
+              error: result.error as { message: string } | null,
+            };
+          }),
+        );
+        const rows: Record<string, unknown>[] = [];
+        let firstError: { message: string } | null = null;
+        for (const result of results) {
+          if (result.error && !firstError) firstError = result.error;
+          rows.push(...result.data);
+        }
+        return { data: rows, error: firstError };
       },
     });
     if (error) throw new Error(error);
@@ -674,8 +702,9 @@ export async function loadFeeRecordBootstrap(
   const feeStartMonth = feeSystemStartMonth1to12(sheetYear);
   const endMonthForPricing = currentMonth - 1;
 
+  // Opening balance is the 2026/04 base → applies to every sheet year from 2026 on.
   const openingPromise =
-    sheetYear === FEE_OPENING_BALANCE_AS_OF_YEAR
+    sheetYear >= FEE_OPENING_BALANCE_AS_OF_YEAR
       ? loadStudentFeeOpeningBalancesServer(supabase, ids)
       : Promise.resolve({ balances: {} as Record<string, number> });
 
@@ -686,7 +715,7 @@ export async function loadFeeRecordBootstrap(
     metricsResult,
     feeRows,
     recordsMap,
-    yearStatesMap,
+    yearStatesByYearMap,
     openingResult,
     heldBackYearsResult,
     gradeHistoryResult,
@@ -714,15 +743,18 @@ export async function loadFeeRecordBootstrap(
       ? loadLessonMetricsBatchServer(supabase, ids, sheetYear)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? loadStudentMonthlyFeeRecordsInMonthRangeServer(supabase, {
-          studentIds: ids,
-          year: sheetYear,
-          monthFrom: feeStartMonth,
-          monthTo: currentMonth,
-        })
+      ? loadStudentMonthlyFeeRecordsForRangesServer(
+          supabase,
+          feeSheetYears(sheetYear).map((year) => ({
+            year,
+            monthFrom: feeSheetStartMonthForYear(year),
+            monthTo: year === sheetYear ? currentMonth : 12,
+          })),
+          ids,
+        )
       : Promise.resolve([] as FeeRecordBootstrapRow[]),
     ids.length ? loadLessonScheduleRecordsBatchServer(supabase, ids) : Promise.resolve({}),
-    ids.length ? loadLessonYearStatesBatchServer(supabase, ids, sheetYear) : Promise.resolve({}),
+    loadFeeYearStatesForYearsServer(supabase, ids, sheetYear),
     openingPromise,
     ids.length
       ? loadStudentHeldBackYearsServer(supabase, ids)
@@ -750,7 +782,7 @@ export async function loadFeeRecordBootstrap(
     metricsRows: metricsResult.data ?? [],
     feeRows,
     recordsMap,
-    yearStatesMap,
+    yearStatesByYearMap,
     openingResult,
     heldBackYearsResult,
     gradeHistoryResult,
@@ -768,7 +800,7 @@ type FeeRecordYearCore = Pick<
   | "students"
   | "metricsRows"
   | "recordsMap"
-  | "yearStatesMap"
+  | "yearStatesByYearMap"
   | "visibilityByStudentId"
   | "feeTierBundle"
 >;
@@ -804,7 +836,7 @@ async function loadFeeYearCoreUncached(sheetYear: number): Promise<FeeRecordYear
     .filter((s) => Boolean(s.id));
 
   const ids = students.map((s) => s.id);
-  const [vis, metricsResult, recordsMap, yearStatesMap] = await Promise.all([
+  const [vis, metricsResult, recordsMap, yearStatesByYearMap] = await Promise.all([
     ids.length
       ? fetchRowsInChunks({
           ids,
@@ -828,7 +860,7 @@ async function loadFeeYearCoreUncached(sheetYear: number): Promise<FeeRecordYear
       ? loadLessonMetricsBatchServer(supabase, ids, sheetYear)
       : Promise.resolve({ data: [], error: null }),
     ids.length ? loadLessonScheduleRecordsBatchServer(supabase, ids) : Promise.resolve({}),
-    ids.length ? loadLessonYearStatesBatchServer(supabase, ids, sheetYear) : Promise.resolve({}),
+    loadFeeYearStatesForYearsServer(supabase, ids, sheetYear),
   ]);
   if (vis.error) throw new Error(vis.error);
   if (metricsResult.error) throw new Error(metricsResult.error);
@@ -845,10 +877,32 @@ async function loadFeeYearCoreUncached(sheetYear: number): Promise<FeeRecordYear
     students,
     metricsRows: metricsResult.data ?? [],
     recordsMap,
-    yearStatesMap,
+    yearStatesByYearMap,
     visibilityByStudentId,
     feeTierBundle,
   };
+}
+
+/**
+ * Lesson year states for every calendar year the fee sheet can bill
+ * (fee system start year → sheet year), keyed by year string.
+ */
+async function loadFeeYearStatesForYearsServer(
+  supabase: SupabaseClient,
+  studentIds: string[],
+  sheetYear: number,
+): Promise<Record<string, Record<string, StudentLesson2026State>>> {
+  const years = feeSheetYears(sheetYear);
+  const out: Record<string, Record<string, StudentLesson2026State>> = {};
+  if (!studentIds.length || !years.length) return out;
+  const loaded = await Promise.all(
+    years.map(async (year) => ({
+      year,
+      states: await loadLessonYearStatesBatchServer(supabase, studentIds, year),
+    })),
+  );
+  for (const { year, states } of loaded) out[String(year)] = states;
+  return out;
 }
 
 async function loadFeeMonthPartUncached(
@@ -859,13 +913,14 @@ async function loadFeeMonthPartUncached(
   const supabase = getSupabaseAdmin();
   const feeStartMonth = feeSystemStartMonth1to12(sheetYear);
   const endMonthForPricing = sheetMonth - 1;
+  // Include every prior year so 2026 arrears are visible on a 2027 sheet.
+  const ranges = feeSheetYears(sheetYear).map((year) => ({
+    year,
+    monthFrom: feeSheetStartMonthForYear(year),
+    monthTo: year === sheetYear ? sheetMonth : 12,
+  }));
   const feeRows = studentIds.length
-    ? await loadStudentMonthlyFeeRecordsInMonthRangeServer(supabase, {
-        studentIds,
-        year: sheetYear,
-        monthFrom: feeStartMonth,
-        monthTo: sheetMonth,
-      })
+    ? await loadStudentMonthlyFeeRecordsForRangesServer(supabase, ranges, studentIds)
     : [];
   return { feeRows, feeStartMonth, endMonthForPricing };
 }
@@ -912,7 +967,7 @@ export async function loadFeeRecordBootstrapCached(
   const ids = yearCore.students.map((s) => s.id);
   const supabase = getSupabaseAdmin();
   const openingResult =
-    y === FEE_OPENING_BALANCE_AS_OF_YEAR
+    y >= FEE_OPENING_BALANCE_AS_OF_YEAR
       ? await loadStudentFeeOpeningBalancesServer(supabase, ids)
       : { balances: {} as Record<string, number> };
 
@@ -958,7 +1013,7 @@ export async function loadFeeRecordMonthDeltaCached(
   const ids = yearCore.students.map((s) => s.id);
   const supabase = getSupabaseAdmin();
   const openingResult =
-    y === FEE_OPENING_BALANCE_AS_OF_YEAR
+    y >= FEE_OPENING_BALANCE_AS_OF_YEAR
       ? await loadStudentFeeOpeningBalancesServer(supabase, ids)
       : { balances: {} as Record<string, number> };
   return {

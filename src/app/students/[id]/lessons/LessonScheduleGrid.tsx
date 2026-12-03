@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import ClientOnlyAfterMount from "@/components/ClientOnlyAfterMount";
 import ScheduleDuplicateRulesBanner from "@/components/ScheduleDuplicateRulesBanner";
-import { hasDuplicateScheduleSlotInVersion, scheduleRecordRowKey } from "@/lib/lessonScheduleVersions";
+import {
+  buildScheduleVersionWithCarryForward,
+  hasDuplicateScheduleSlotInVersion,
+  scheduleRecordRowKey,
+} from "@/lib/lessonScheduleVersions";
 import {
   loadLessonScheduleRecords,
   normalizeAndRepairLessonScheduleRecords,
@@ -80,6 +84,20 @@ function formatEffectiveDateZh(iso: string) {
   });
 }
 
+/**
+ * 新增課表規則時嘅預設生效日。
+ *
+ * 睇緊某一年嘅課表（例如 2027）就應該用嗰年嘅日期，唔係今日日期；
+ * 否則喺 2027 頁面加規則會變成 2026 生效，即刻生效，唔符合預期。
+ */
+export function defaultEffectiveDateForYear(viewYear?: number, now = new Date()): string {
+  const today = toHkIsoDateFromMs(now.getTime());
+  if (!viewYear || !Number.isFinite(viewYear)) return today;
+  const year = Math.floor(viewYear);
+  if (year === Number(today.slice(0, 4))) return today;
+  return `${year}-01-01`;
+}
+
 export type LessonScheduleRecord = {
   id: string;
   effectiveDate?: string;
@@ -115,10 +133,13 @@ export default function LessonScheduleGrid({
   studentId,
   initialRecords,
   onRecordsChange,
+  viewYear,
 }: {
   studentId: string;
   initialRecords?: LessonScheduleRecord[] | null;
   onRecordsChange?: (records: LessonScheduleRecord[]) => void;
+  /** Year page being viewed; used to default the new-rule effective date. */
+  viewYear?: number;
 }) {
   const { formatRoom, pickerLabel, pickerToStorage, registry, roomPickerOptions } = useRoomDisplayLabels();
   const ROOM_OPTIONS = roomPickerOptions;
@@ -141,7 +162,9 @@ export default function LessonScheduleGrid({
   const [records, setRecords] = useState<ScheduleRecord[]>(() =>
     initialRecords != null ? normalizeAndRepairRecords(initialRecords).records : [],
   );
-  const [effectiveDate, setEffectiveDate] = useState(() => toHkIsoDateFromMs(Date.now()));
+  const [effectiveDate, setEffectiveDate] = useState(() =>
+    defaultEffectiveDateForYear(viewYear),
+  );
   const [filterEffectiveDate, setFilterEffectiveDate] = useState("");
   const [filterWeekday, setFilterWeekday] = useState("");
   const [filterTime, setFilterTime] = useState("");
@@ -395,7 +418,13 @@ export default function LessonScheduleGrid({
       });
     }
 
-    persistRecords([...records, ...newRecords]);
+    // 新生效日 = 新嘅課表版本；要把上一版規則帶過去，否則舊時段會喺呢日之後消失。
+    const nextRecords = buildScheduleVersionWithCarryForward(
+      normalized,
+      newRecords,
+      ed,
+    );
+    persistRecords(nextRecords);
   };
 
   return (

@@ -1,6 +1,10 @@
 /**
  * Pure hydrate helper for /students-lesson-time-fee-record bootstrap payload.
  * Used by Server initial props and client month/year refetch.
+ *
+ * Month keys are "YYYY-MM" so a sheet year after the fee system start year
+ * (e.g. 2027) can carry forward the prior-year months (2026-05 … 2026-12)
+ * instead of silently dropping them.
  */
 
 import { normalizeGradeCode } from "@/lib/grade";
@@ -8,17 +12,15 @@ import type { StudentFeeTierBundle } from "@/lib/studentFeeTierSettings";
 import {
   FEE_OPENING_BALANCE_AS_OF_YEAR,
   readFeeOpeningBalancesFromLocal,
-} from "@/lib/studentFeeOpeningBalance";
+} from "@/lib/studentFeeOpeningBalanceCore";
 import type { StudentLesson2026State } from "@/lib/studentLessonStorage";
 import type { StudentInactivePeriod } from "@/lib/studentVisibility";
 import type { GradeHistoryByStudentId } from "@/lib/studentGradeHistory";
-
-const FEE_SYSTEM_START_YEAR = 2026;
-const FEE_SYSTEM_START_MONTH = 5;
-
-function feeSystemStartMonth1to12(sheetYear: number): number {
-  return sheetYear === FEE_SYSTEM_START_YEAR ? FEE_SYSTEM_START_MONTH : 1;
-}
+import {
+  feeSheetMonthKey,
+  feeSheetStartMonthForYear,
+  priorFeeSheetMonths,
+} from "@/lib/feeSheetPeriods";
 
 export type FeeRecordBootstrapStudentRow = {
   id: string;
@@ -47,6 +49,9 @@ export type FeeRecordBootstrapApiBody = {
     balance_due_remarks: string;
   }>;
   recordsMap?: Record<string, unknown[]>;
+  /** Year state keyed by calendar year → student id → state. */
+  yearStatesByYearMap?: Record<string, Record<string, StudentLesson2026State>>;
+  /** Legacy single-year view (sheet year). Kept for older callers. */
   yearStatesMap?: Record<string, StudentLesson2026State>;
   openingResult?: {
     balances: Record<string, number>;
@@ -109,10 +114,11 @@ export type HydratedFeeRecordBootstrap = {
   students: FeeRecordBootstrapStudentRow[];
   visibilityByStudentId: Record<string, { periods: StudentInactivePeriod[] }>;
   remedialCountByStudentId: Record<string, number>;
-  submittedByStudentMonth: Record<string, Partial<Record<number, number>>>;
+  /** Paid amounts keyed by "YYYY-MM". */
+  submittedByStudentMonth: Record<string, Partial<Record<string, number>>>;
   historicalMonthFeeByStudentId: Record<
     string,
-    Partial<Record<number, { lessonUnitPrice: number; feePricingGrade: string }>>
+    Partial<Record<string, { lessonUnitPrice: number; feePricingGrade: string }>>
   >;
   recordsByStudentId: Record<string, FeeRecordRecordState>;
   openingBalanceByStudentId: Record<string, number>;
@@ -121,6 +127,9 @@ export type HydratedFeeRecordBootstrap = {
   heldBackYearsByStudentId: Record<string, number[]>;
   gradeHistoryByStudentId: GradeHistoryByStudentId;
   lessonRecordsByStudentId: Record<string, unknown[]>;
+  /** Year state keyed by calendar year → student id → state. */
+  lessonYearStateByYearMap: Record<string, Record<string, StudentLesson2026State>>;
+  /** Sheet-year view of the year state (convenience for current-month math). */
   lessonYearStateByStudentId: Record<string, StudentLesson2026State>;
   feeTierBundle: StudentFeeTierBundle | null;
 };
@@ -139,11 +148,8 @@ export function hydrateFeeRecordBootstrap(
   const mapped = body.students ?? [];
   const visibilityByStudentId = body.visibilityByStudentId ?? {};
   const currentMonth = Number(sheetMonth);
-  const feeStartMonth = body.feeStartMonth ?? feeSystemStartMonth1to12(sheetYear);
-  const endMonthForPricing = body.endMonthForPricing ?? currentMonth - 1;
   const feeRows = body.feeRows ?? [];
   const recordsMap = body.recordsMap ?? {};
-  const yearStatesMap = body.yearStatesMap ?? {};
 
   const recordsByStudentId: Record<string, FeeRecordRecordState> = {};
   for (const st of mapped) {
@@ -155,38 +161,45 @@ export function hydrateFeeRecordBootstrap(
     remedialCountByStudentId[String(row.student_id ?? "")] = Number(row.remedial_count ?? 0) || 0;
   }
 
-  const submittedByStudentMonth: Record<string, Partial<Record<number, number>>> = {};
+  const submittedByStudentMonth: Record<string, Partial<Record<string, number>>> = {};
   const historicalMonthFeeByStudentId: Record<
     string,
-    Partial<Record<number, { lessonUnitPrice: number; feePricingGrade: string }>>
+    Partial<Record<string, { lessonUnitPrice: number; feePricingGrade: string }>>
   > = {};
 
-  if (endMonthForPricing >= feeStartMonth) {
-    for (const row of feeRows) {
-      const mo = row.month;
-      if (mo < feeStartMonth || mo > endMonthForPricing) continue;
-      const sid = row.student_id;
-      if (!sid || !mo) continue;
+  // Prior months = fee system start → month before the sheet month (across years).
+  const priorMonths = priorFeeSheetMonths(sheetYear, currentMonth);
+  const priorMonthKeys = new Set(priorMonths.map((m) => feeSheetMonthKey(m.year, m.month)));
+
+  for (const row of feeRows) {
+    const mo = row.month;
+    const yr = row.year;
+    if (!mo || !yr) continue;
+    const sid = row.student_id;
+    if (!sid) continue;
+    const key = feeSheetMonthKey(yr, mo);
+    const monthStart = feeSheetStartMonthForYear(yr);
+    if (mo < monthStart || mo > 12) continue;
+    if (mo > currentMonth && yr === sheetYear) continue;
+    if (yr > sheetYear) continue;
+
+    if (!submittedByStudentMonth[sid]) submittedByStudentMonth[sid] = {};
+    submittedByStudentMonth[sid][key] = Number(row.submitted_amount ?? 0) || 0;
+
+    // Prior-month pricing locks (used to recompute earlier months' expected tuition).
+    if (priorMonthKeys.has(key)) {
       if (!historicalMonthFeeByStudentId[sid]) historicalMonthFeeByStudentId[sid] = {};
       const rawG = String(row.fee_pricing_grade ?? "").trim();
       const c = normalizeGradeCode(rawG);
-      historicalMonthFeeByStudentId[sid][mo] = {
+      historicalMonthFeeByStudentId[sid][key] = {
         lessonUnitPrice: Number(row.lesson_unit_price ?? 0) || 0,
         feePricingGrade: /^F[1-6]$/.test(c) ? c : "",
       };
     }
   }
 
-  for (const row of feeRows) {
-    const sid = row.student_id;
-    const mo = row.month;
-    if (!sid || !mo || mo < feeStartMonth || mo > currentMonth) continue;
-    if (!submittedByStudentMonth[sid]) submittedByStudentMonth[sid] = {};
-    submittedByStudentMonth[sid][mo] = Number(row.submitted_amount ?? 0) || 0;
-  }
-
   for (const r of feeRows) {
-    if (r.month !== currentMonth) continue;
+    if (r.month !== currentMonth || r.year !== sheetYear) continue;
     const id = r.student_id;
     if (!recordsByStudentId[id]) recordsByStudentId[id] = defaultFeeRecordState(lCount);
     recordsByStudentId[id] = {
@@ -211,7 +224,10 @@ export function hydrateFeeRecordBootstrap(
   let openingBalanceByStudentId: Record<string, number> = {};
   let openingBalanceTableMissing = false;
   let openingBalanceSaveMsg = "";
-  if (sheetYear === FEE_OPENING_BALANCE_AS_OF_YEAR) {
+  // The opening balance is the balance as of 2026/04 (fee system start), so it is
+  // the base for every sheet year from 2026 onwards — including 2027+, otherwise
+  // the legacy 2026/04 debt would vanish when switching to a later sheet year.
+  if (sheetYear >= FEE_OPENING_BALANCE_AS_OF_YEAR) {
     const openingResult = body.openingResult ?? { balances: {} };
     const local = mergeLocal && typeof window !== "undefined" ? readFeeOpeningBalancesFromLocal() : {};
     // DB first, then local backup when cloud write failed or page reloaded before save finished.
@@ -232,12 +248,32 @@ export function hydrateFeeRecordBootstrap(
   };
 
   const lessonRecordsByStudentId: Record<string, unknown[]> = {};
-  const lessonYearStateByStudentId: Record<string, StudentLesson2026State> = {};
   for (const st of mapped) {
     const id = st.id;
     const rawCloudRecords = recordsMap[id];
     lessonRecordsByStudentId[id] = Array.isArray(rawCloudRecords) ? rawCloudRecords : [];
-    lessonYearStateByStudentId[id] = yearStatesMap[id] ?? emptyLessonYearState();
+  }
+
+  // Year states per calendar year (so prior-year months can be recomputed).
+  const yearStatesByYearMap: Record<string, Record<string, StudentLesson2026State>> = {};
+  for (const [yearStr, byId] of Object.entries(body.yearStatesByYearMap ?? {})) {
+    yearStatesByYearMap[yearStr] = byId ?? {};
+  }
+  const lessonYearStateByYearMap: Record<string, Record<string, StudentLesson2026State>> = {};
+  for (const st of mapped) {
+    const id = st.id;
+    for (const [yearStr, byId] of Object.entries(yearStatesByYearMap)) {
+      if (!lessonYearStateByYearMap[yearStr]) lessonYearStateByYearMap[yearStr] = {};
+      lessonYearStateByYearMap[yearStr][id] = byId[id] ?? emptyLessonYearState();
+    }
+  }
+  const sheetYearStates = lessonYearStateByYearMap[String(sheetYear)] ?? {};
+  const legacySheetYearStates = body.yearStatesMap ?? {};
+  const lessonYearStateByStudentId: Record<string, StudentLesson2026State> = {};
+  for (const st of mapped) {
+    const id = st.id;
+    lessonYearStateByStudentId[id] =
+      sheetYearStates[id] ?? legacySheetYearStates[id] ?? emptyLessonYearState();
   }
 
   return {
@@ -245,8 +281,7 @@ export function hydrateFeeRecordBootstrap(
     visibilityByStudentId,
     remedialCountByStudentId,
     submittedByStudentMonth,
-    historicalMonthFeeByStudentId:
-      endMonthForPricing >= feeStartMonth ? historicalMonthFeeByStudentId : {},
+    historicalMonthFeeByStudentId,
     recordsByStudentId,
     openingBalanceByStudentId,
     openingBalanceTableMissing,
@@ -254,6 +289,7 @@ export function hydrateFeeRecordBootstrap(
     heldBackYearsByStudentId,
     gradeHistoryByStudentId,
     lessonRecordsByStudentId,
+    lessonYearStateByYearMap,
     lessonYearStateByStudentId,
     feeTierBundle: body.feeTierBundle ?? null,
   };

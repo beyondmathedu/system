@@ -12,6 +12,7 @@ import { readMonthPart, readYmdParts } from "@/lib/intlFormatParts";
 import { normalizeStudentId } from "@/lib/studentId";
 import { studentPortalHomePath } from "@/lib/studentPortalAccess";
 import { fetchRoomScheduleAggregate } from "@/lib/roomScheduleAggregate";
+import { resolveRoomPeriodYear } from "@/lib/roomSchedulePeriod";
 import { defaultDailyTimetablePath, getTutorLandingPath, tutorCanAccessRoomSlug } from "@/lib/tutorRoomAccess";
 import { loadTutorVisibility } from "@/lib/tutorVisibility.server";
 import RoomScheduleTableLazy from "./RoomScheduleTableLazy";
@@ -135,12 +136,26 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
     if (period === "custom" && hasCustomRange) return { startIso: fromIso, endIso: toIso };
     return mondayToSundayRange(todayIso);
   })();
+  // "Today" / "This Week" are anchored to the real calendar date, so the lesson
+  // year used to expand schedules + load year state must follow todayIso —
+  // otherwise a URL carrying a future year (e.g. year=2027) expands 2027 dates
+  // and then filters them against 2026-12-03, showing 0 lessons.
+  const resolvedPeriod = resolveRoomPeriodYear({
+    period,
+    requestedYear: year,
+    requestedMonth: month,
+    todayIso,
+    fromIso,
+    toIso,
+  });
+  const dataYear = resolvedPeriod.year;
+  const dataMonth = resolvedPeriod.month;
   const [
     { rows, loadError, yearStatesByStudentId, examDatesByStudentId, examContentsByStudentId },
     navViewer,
     tutorVisibility,
   ] = await Promise.all([
-    fetchRoomScheduleAggregate(key, year, month, range),
+    fetchRoomScheduleAggregate(key, dataYear, dataMonth, range),
     buildAppTopNavViewer(viewer),
     loadTutorVisibility(),
   ]);
@@ -312,7 +327,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             {rows.length > 0 ? (
               <RoomScheduleTableLazy
                 rows={rows}
-                year={year}
+                year={dataYear}
                 initialYearStatesByStudentId={yearStatesByStudentId}
                 initialExamDatesByStudentId={examDatesByStudentId}
                 initialExamContentsByStudentId={examContentsByStudentId}

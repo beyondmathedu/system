@@ -889,6 +889,7 @@ export default function StudentLessonsHubClient({
                 studentId={studentId}
                 initialRecords={scheduleRecords}
                 onRecordsChange={setScheduleRecords}
+                viewYear={hubYear}
               />
             ) : (
               <div className="h-48 animate-pulse rounded-xl bg-slate-100" aria-hidden />
