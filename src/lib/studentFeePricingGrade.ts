@@ -1,6 +1,7 @@
 import { gradeRank, normalizeGradeCode } from "@/lib/grade";
 import { studentIdInCurrentPriceList } from "@/lib/studentId";
 import type { StudentFeeTierBundle, StudentFeeTierSettings } from "@/lib/studentFeeTierSettings";
+import { resolveFeeTierForStudentInMonth } from "@/lib/studentFeePriceTables";
 import { monthEndIsoDate } from "@/lib/inferStudentGrade";
 import {
   getStudentGradeForMonth,
@@ -41,7 +42,16 @@ export function studentCreatedAtToHkIsoDate(createdAt: string | number | Date | 
 }
 
 /**
- * Pick legacy vs current tier table for a student/month.
+ * Pick the tier prices for a student/month.
+ *
+ * Priority:
+ * 1. Per-academic-year price tables (`bundle.priceTables`). This is what makes
+ *    "2028 costs more but 2027 must not change" possible — each year resolves
+ *    against its own table.
+ * 2. Fallback to the legacy/current pair with the single global switch date
+ *    (the behaviour before per-year tables existed).
+ *
+ * Within either model:
  * - Month-end >= global switch → current for everyone.
  * - Else student id is in currentPriceStudentIds list → current.
  * - Else → legacy (default for existing + referral students).
@@ -52,6 +62,12 @@ export function resolveFeeTierSettingsForStudent(
   sheetYear: number,
   sheetMonth: number,
 ): StudentFeeTierSettings {
+  const tables = bundle.priceTables ?? [];
+  if (tables.length) {
+    const perYear = resolveFeeTierForStudentInMonth(tables, studentId, sheetYear, sheetMonth);
+    if (perYear) return perYear;
+  }
+
   const sheetEnd = monthEndIsoDate(sheetYear, sheetMonth);
   if (sheetEnd >= bundle.globalPriceSwitchDate) {
     return { ...bundle.current, lesson_tier_break_after: bundle.legacy.lesson_tier_break_after };
