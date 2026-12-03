@@ -16,9 +16,6 @@ type Rule = {
   createdAt: number;
 };
 
-/** New rule passed to the helper: effectiveDate is set by the helper itself. */
-type NewRule = Omit<Rule, "effectiveDate"> & { effectiveDate?: string };
-
 const rule = (over: Partial<Rule> & { id: string }): Rule => ({
   effectiveDate: "2026-05-01",
   weekday: "一",
