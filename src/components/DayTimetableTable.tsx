@@ -26,6 +26,8 @@ import { upsertTimetablePermanentRemark } from "@/lib/studentTimetableRemarkClie
 import { PENDING_MAKEUP_TYPE_LABEL } from "@/lib/pendingMakeup";
 import { normalizeStudentId } from "@/lib/studentId";
 import { buildRoomPageHref } from "@/lib/roomConstants";
+import { buildRoomLinkQueryForDate } from "@/lib/roomPeriodFreshness";
+import { hkTodayIso } from "@/lib/examDateVisibility";
 import "./dayTimetableNameCell.css";
 
 function feeToneForStudent(
@@ -826,11 +828,10 @@ export default function DayTimetableTable({
 
   function effectiveRoomScheduleQuery(): string {
     if (roomScheduleQuery) return roomScheduleQuery;
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
-    if (!m) return "";
-    const year = m[1];
-    const month = String(Number(m[2]));
-    return `year=${year}&month=${month}&period=custom&from=${dateIso}&to=${dateIso}`;
+    // Fallback (no server-provided query): keep today rolling forward and mark
+    // other days as intentionally non-today so the room page won't redirect.
+    const linkQuery = buildRoomLinkQueryForDate({ dateIso, todayIso: hkTodayIso() });
+    return linkQuery ?? "";
   }
 
   function renderRoomHeader(room: RoomGroup, instanceId: string) {
