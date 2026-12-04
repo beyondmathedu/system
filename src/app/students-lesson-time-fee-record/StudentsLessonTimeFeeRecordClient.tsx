@@ -90,6 +90,7 @@ import {
   markZohoFullSyncSuccess,
   saveZohoSyncCheckpoint,
   type ZohoMonthAmountMap,
+  type ZohoReceiptSummaryMap,
 } from "@/lib/zohoSyncCheckpoint";
 type StudentRow = {
   id: string;
@@ -1673,6 +1674,11 @@ export default function StudentsLessonTimeFeeRecordPage({
     /** Accumulate Zoho deltas; DB writes only on the final batch. Persist for resume. */
     const priorAccumulatedAmounts: ZohoMonthAmountMap = {};
     const priorAccumulatedLessons: ZohoMonthAmountMap = {};
+    /**
+     * Accumulate per-student receipt summaries so the final batch can reconcile
+     * receipt-level "之前交了" discounts against the earlier receipt they pay for.
+     */
+    const priorReceiptSummaries: ZohoReceiptSummaryMap = {};
 
     const addDeltaMap = (
       target: ZohoMonthAmountMap,
@@ -1688,6 +1694,24 @@ export default function StudentsLessonTimeFeeRecordPage({
           if (!month || !Number.isFinite(value) || value === 0) continue;
           target[sid]![month] = Math.round(((target[sid]![month] ?? 0) + value) * 100) / 100;
         }
+      }
+    };
+
+    /** Merge per-student receipt summaries, keyed by receipt id (idempotent). */
+    const addReceiptSummaries = (delta: unknown) => {
+      if (!delta || typeof delta !== "object") return;
+      for (const [sid, list] of Object.entries(delta as Record<string, unknown>)) {
+        if (!sid || !Array.isArray(list)) continue;
+        const existing = priorReceiptSummaries[sid] ?? [];
+        const byId = new Map<string, (typeof existing)[number]>();
+        for (const s of existing) byId.set(s.receiptId, s);
+        for (const s of list) {
+          if (!s || typeof s !== "object") continue;
+          const summary = s as (typeof existing)[number];
+          if (!summary.receiptId || !Array.isArray(summary.lines)) continue;
+          byId.set(summary.receiptId, summary);
+        }
+        priorReceiptSummaries[sid] = [...byId.values()];
       }
     };
 
@@ -1710,6 +1734,7 @@ export default function StudentsLessonTimeFeeRecordPage({
         lastError,
         accumulatedAmounts: priorAccumulatedAmounts,
         accumulatedLessons: priorAccumulatedLessons,
+        accumulatedReceiptSummaries: priorReceiptSummaries,
       });
     };
 
@@ -1737,6 +1762,7 @@ export default function StudentsLessonTimeFeeRecordPage({
         matchedTotal = Math.floor(Number(resume.matchedTotal)) || 0;
         addDeltaMap(priorAccumulatedAmounts, resume.accumulatedAmounts);
         addDeltaMap(priorAccumulatedLessons, resume.accumulatedLessons);
+        addReceiptSummaries(resume.accumulatedReceiptSummaries);
         setSyncNotice(
           `由斷點繼續 Zoho 同步… 由第 ${detailOffset} 張起（完成後才寫入已繳）`,
         );
@@ -1765,6 +1791,7 @@ export default function StudentsLessonTimeFeeRecordPage({
             detailBatchSize,
             priorAccumulatedAmounts,
             priorAccumulatedLessons,
+            priorReceiptSummaries,
           }),
           signal: ctl.signal,
         });
@@ -1807,6 +1834,7 @@ export default function StudentsLessonTimeFeeRecordPage({
           priorAccumulatedLessons,
           (json.batchDeltaLessonCountByStudentMonth ?? {}) as ZohoMonthAmountMap,
         );
+        addReceiptSummaries(json.receiptSummariesByStudent);
 
         const nextOffset = Number(json.nextDetailOffset ?? detailOffset + detailBatchSize) || 0;
         detailOffset = nextOffset;

@@ -17,6 +17,17 @@ import {
   isTuitionLineItem as isTuitionLineItemLib,
   resolveTopUpLessonCount,
 } from "@/lib/zohoTuitionLine";
+import {
+  buildZohoReceiptTuitionSummary,
+  getCachedZohoReceiptSummaries,
+  setCachedZohoReceiptSummaries,
+  zohoReceiptSummariesFromWire,
+  zohoReceiptSummariesToWire,
+  zohoReceiptSummaryCacheKey,
+  type ZohoReceiptSummariesByStudent,
+  type ZohoReceiptTuitionSummary,
+} from "@/lib/zohoReceiptSummary";
+import { reconcileStudentTuition } from "@/lib/zohoStudentFeeReconcile";
 import { buildZohoSyncWindow } from "@/lib/zohoSyncWindow";
 import { getZohoAccessTokenCached } from "@/lib/zohoAccessToken";
 import {
@@ -42,6 +53,17 @@ type ZohoSalesReceipt = {
   company_name?: string;
   notes?: string;
   note?: string;
+  /** Receipt-level discount (Zoho `discount_total` / `discount_amount`). */
+  discount_total?: number | string;
+  discount_amount?: number | string;
+  discount?: number | string;
+  /** Discount description, e.g. "之前交了" / "新生二人同行首月減". */
+  discount_description?: string;
+  adjustment_description?: string;
+  /** Receipt total actually collected (HKD). */
+  total?: number | string;
+  bcy_total?: number | string;
+  sub_total?: number | string;
   line_items?: Array<{
     name?: string;
     item_name?: string;
@@ -81,6 +103,12 @@ type SyncRequestBody = {
    */
   priorAccumulatedAmounts?: MonthAmountMap;
   priorAccumulatedLessons?: MonthAmountMap;
+  /**
+   * Per-student receipt summaries from earlier batches in this Sync run, so the
+   * final batch can reconcile cross-receipt discounts ("之前交了") against the
+   * earlier receipt they supersede.
+   */
+  priorReceiptSummaries?: ZohoReceiptSummariesByStudent;
 };
 
 type StudentNameRow = {
@@ -552,6 +580,10 @@ export async function POST(request: Request) {
 
     const lessonsByStudentMonth = new Map<string, number>();
     const amountByStudentMonth = new Map<string, number>();
+    /** Per-student receipt summaries (with receipt-level discounts) for cross-receipt reconciliation. */
+    const receiptSummariesByStudentId = new Map<string, ZohoReceiptTuitionSummary[]>();
+    /** Debug samples of receipts superseded by a "之前交了" discount. */
+    const supersededReceiptSamples: string[] = [];
     let unmatchedReceipts = 0;
     let parsedMonthLineItems = 0;
     let totalLineItems = 0;
@@ -730,10 +762,100 @@ export async function POST(request: Request) {
           amountByStudentMonth.set(key, (amountByStudentMonth.get(key) ?? 0) + paid);
         }
       }
+
+      // Keep a per-receipt summary so a receipt-level discount ("之前交了") can
+      // supersede the earlier receipt it paid for. Without this, July gets both
+      // the earlier receipt AND the later receipt's Jul line → paid > due.
+      if (parsed.length > 0) {
+        const receiptId = String(
+          activeReceipt.sales_receipt_id ?? activeReceipt.salesreceipt_id ?? "",
+        );
+        const summary = buildZohoReceiptTuitionSummary({
+          receiptId: receiptId || `${studentId}:${receiptMonthFallback ?? 0}:${parsed.length}`,
+          date: String(activeReceipt.date ?? activeReceipt.receipt_date ?? ""),
+          lines: parsed.map((row) => ({
+            month: row.month,
+            amount: row.gross,
+            lessons: row.lessonCount,
+          })),
+          receipt: activeReceipt,
+        });
+        const list = receiptSummariesByStudentId.get(studentId) ?? [];
+        list.push(summary);
+        receiptSummariesByStudentId.set(studentId, list);
+      }
     }
 
     const batchDeltaAmounts = monthAmountMapFromKeyMap(amountByStudentMonth);
     const batchDeltaLessons = monthAmountMapFromKeyMap(lessonsByStudentMonth);
+
+    /**
+     * Receipt-level "之前交了" discounts supersede the earlier receipt they paid
+     * for. Reconcile across ALL receipts seen so far (prior batches + this one)
+     * so the affected month is not counted twice.
+     *
+     * Returns per-student-month corrected values; only students whose receipts
+     * were superseded are affected.
+     */
+    const computeReceiptReconciliation = (
+      allSummaries: Map<string, ZohoReceiptTuitionSummary[]>,
+    ): Map<string, { paid: number | null; lessons: number }> => {
+      const adjustments = new Map<string, { paid: number | null; lessons: number }>();
+      for (const [studentId, summaries] of allSummaries) {
+        if (!summaries?.length) continue;
+        const result = reconcileStudentTuition(summaries);
+        if (result.supersededReceiptIds.length === 0) continue;
+        for (const month of result.adjustedMonths) {
+          adjustments.set(`${studentId}:${month}`, {
+            paid: result.paidByMonth[month] ?? null,
+            lessons: result.lessonsByMonth[month] ?? 0,
+          });
+        }
+        supersededReceiptSamples.push(
+          `${studentId}:${result.supersededReceiptIds.join(",")}→months${result.adjustedMonths.join(",")}`,
+        );
+      }
+      return adjustments;
+    };
+
+    /** Merge prior batches' receipt summaries with this batch's. */
+    const mergeReceiptSummaries = (): Map<string, ZohoReceiptTuitionSummary[]> => {
+      const merged = zohoReceiptSummariesFromWire(body?.priorReceiptSummaries);
+      for (const [studentId, list] of receiptSummariesByStudentId) {
+        const existing = merged.get(studentId) ?? [];
+        const byId = new Map<string, ZohoReceiptTuitionSummary>();
+        for (const s of existing) byId.set(s.receiptId, s);
+        for (const s of list) byId.set(s.receiptId, s);
+        merged.set(studentId, [...byId.values()]);
+      }
+      return merged;
+    };
+
+    /**
+     * Server-side cache of receipt summaries for this sync run. The browser
+     * only has to carry them when this cache is cold (e.g. a resumed sync after
+     * a server restart), which keeps the per-batch payload small.
+     */
+    const summaryCacheKey = zohoReceiptSummaryCacheKey({
+      year,
+      month: targetMonth,
+      studentScope: requestedStudentIds?.length
+        ? requestedStudentIds.slice().sort().join(",")
+        : "all",
+    });
+    const cachedSummaries = getCachedZohoReceiptSummaries(summaryCacheKey);
+    if (cachedSummaries) {
+      for (const [studentId, list] of cachedSummaries) {
+        receiptSummariesByStudentId.set(studentId, list);
+      }
+    }
+
+    /** Persist the accumulated summaries so the next batch sees them. */
+    const persistSummaryCache = () => {
+      const merged = mergeReceiptSummaries();
+      setCachedZohoReceiptSummaries(summaryCacheKey, merged);
+      return merged;
+    };
 
     if (batching && skippedDetailByLimit > 0) {
       return NextResponse.json(
@@ -748,6 +870,7 @@ export async function POST(request: Request) {
           matchedReceiptTotal: matchedReceipts.length,
           batchDeltaByStudentMonth: batchDeltaAmounts,
           batchDeltaLessonCountByStudentMonth: batchDeltaLessons,
+          receiptSummariesByStudent: zohoReceiptSummariesToWire(persistSummaryCache()),
         },
         { status: 429 },
       );
@@ -770,6 +893,7 @@ export async function POST(request: Request) {
         deferredWrite: true,
         batchDeltaByStudentMonth: batchDeltaAmounts,
         batchDeltaLessonCountByStudentMonth: batchDeltaLessons,
+        receiptSummariesByStudent: zohoReceiptSummariesToWire(persistSummaryCache()),
         debug: {
           matchedReceipts: matchedReceipts.length,
           batchSize: batchReceipts.length,
@@ -850,6 +974,23 @@ export async function POST(request: Request) {
       }> = [];
       const clearedStaleMonths: string[] = [];
       const nowIso = new Date().toISOString();
+
+      // Reconcile cross-receipt "之前交了" discounts before writing, so a month
+      // is never charged twice for the same lessons.
+      const reconciliation = computeReceiptReconciliation(persistSummaryCache());
+      for (const [key, adj] of reconciliation) {
+        if (adj.paid == null) {
+          finalAmounts.delete(key);
+        } else {
+          finalAmounts.set(key, adj.paid);
+        }
+        if (adj.lessons > 0) {
+          finalLessons.set(key, adj.lessons);
+        } else {
+          finalLessons.delete(key);
+        }
+      }
+
       for (const student_id of finalizeStudentIds) {
         for (let month = 1; month <= 12; month += 1) {
           const key = `${student_id}:${month}`;
@@ -949,6 +1090,8 @@ export async function POST(request: Request) {
           touchedStudents: touchedStudentIds.size,
           fullYearRebuild: widenWindow,
           deferredWriteFinalized: true,
+          supersededReceipts: supersededReceiptSamples.length,
+          supersededReceiptSamples: supersededReceiptSamples.slice(0, 8),
           preservedExistingMonths: 0,
           preservedExistingSamples: [],
           clearedStaleMonths: clearedStaleMonths.length,
@@ -1058,6 +1201,24 @@ export async function POST(request: Request) {
       ...Array.from(amountByStudentMonth.keys()),
       ...Array.from(staleReceiptDateKeys),
     ]);
+
+    // Reconcile cross-receipt "之前交了" discounts before writing, so a month is
+    // never charged twice for the same lessons.
+    const singleShotReconciliation = computeReceiptReconciliation(persistSummaryCache());
+    for (const [key, adj] of singleShotReconciliation) {
+      if (adj.paid == null) {
+        amountByStudentMonth.delete(key);
+      } else {
+        amountByStudentMonth.set(key, adj.paid);
+      }
+      if (adj.lessons > 0) {
+        lessonsByStudentMonth.set(key, adj.lessons);
+      } else {
+        lessonsByStudentMonth.delete(key);
+      }
+      allKeys.add(key);
+    }
+
     const nowIso = new Date().toISOString();
     for (const key of allKeys) {
       const [student_id, mStr] = key.split(":");
@@ -1187,6 +1348,8 @@ export async function POST(request: Request) {
         fullYearRebuild: widenWindow,
         preservedExistingMonths: skippedPreserveExisting.length,
         preservedExistingSamples: skippedPreserveExisting.slice(0, 8),
+        supersededReceipts: supersededReceiptSamples.length,
+        supersededReceiptSamples: supersededReceiptSamples.slice(0, 8),
         clearedStaleMonths: clearedStaleMonths.length,
         clearedStaleSamples: clearedStaleMonths.slice(0, 8),
         tierAmountSamples: upserts.slice(0, 5).map((row) => {
