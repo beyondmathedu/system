@@ -11,6 +11,24 @@ export type ZohoSyncCheckpointStatus =
 
 export type ZohoMonthAmountMap = Record<string, Record<number, number>>;
 
+/**
+ * Per-student receipt summaries carried across sync batches.
+ * Needed so a receipt-level "之前交了" discount can be reconciled against the
+ * earlier receipt it supersedes — that earlier receipt may live in a previous
+ * batch.
+ */
+export type ZohoReceiptSummaryMap = Record<
+  string,
+  Array<{
+    receiptId: string;
+    date: string;
+    total: number;
+    discount: number;
+    discountKind: string;
+    lines: Array<{ month: number; amount: number; lessons: number }>;
+  }>
+>;
+
 export type ZohoSyncCheckpoint = {
   year: number;
   /** Sheet month used when this checkpoint was written; resume only if it still matches. */
@@ -28,6 +46,8 @@ export type ZohoSyncCheckpoint = {
   /** Deferred write: Zoho amounts accumulated before the interrupt. */
   accumulatedAmounts?: ZohoMonthAmountMap;
   accumulatedLessons?: ZohoMonthAmountMap;
+  /** Deferred write: per-student receipt summaries accumulated before the interrupt. */
+  accumulatedReceiptSummaries?: ZohoReceiptSummaryMap;
 };
 
 export type ZohoSyncDayMeta = {
