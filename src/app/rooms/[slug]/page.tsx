@@ -13,6 +13,12 @@ import { normalizeStudentId } from "@/lib/studentId";
 import { studentPortalHomePath } from "@/lib/studentPortalAccess";
 import { fetchRoomScheduleAggregate } from "@/lib/roomScheduleAggregate";
 import { resolveRoomPeriodYear } from "@/lib/roomSchedulePeriod";
+import {
+  buildRoomPeriodQueryString,
+  buildStaleRoomRedirectQuery,
+  resolveStaleRoomPeriodRedirect,
+  ROOM_ALLOW_PAST_PARAM,
+} from "@/lib/roomPeriodFreshness";
 import { defaultDailyTimetablePath, getTutorLandingPath, tutorCanAccessRoomSlug } from "@/lib/tutorRoomAccess";
 import { loadTutorVisibility } from "@/lib/tutorVisibility.server";
 import RoomScheduleTableLazy from "./RoomScheduleTableLazy";
@@ -88,7 +94,14 @@ function parseYearMonth(sp: { year?: string; month?: string } | undefined): {
 
 type PageProps = {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ year?: string; month?: string; period?: string; from?: string; to?: string }>;
+  searchParams?: Promise<{
+    year?: string;
+    month?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    allowPast?: string;
+  }>;
 };
 
 export default async function RoomPage({ params, searchParams }: PageProps) {
@@ -116,9 +129,12 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   const fromIso = String(sp?.from ?? "");
   const toIso = String(sp?.to ?? "");
   const hasCustomRange = period === "custom" && isIsoDate(fromIso) && isIsoDate(toIso) && fromIso <= toIso;
+  // `allowPast=1` = 用戶主動要求睇非今日嘅日期範圍，唔好自動跳走。
+  const allowPast = String(sp?.allowPast ?? "") === "1";
   const nextHref =
     `/rooms/${encodeURIComponent(key)}?year=${year}&month=${month}&period=${period}` +
-    (hasCustomRange ? `&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}` : "");
+    (hasCustomRange ? `&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}` : "") +
+    (allowPast ? `&${ROOM_ALLOW_PAST_PARAM}=1` : "");
   if (!viewer.userId) redirect(`/login?next=${encodeURIComponent(nextHref)}`);
   if (viewer.role === "student" && viewer.studentId) {
     redirect(studentPortalHomePath(normalizeStudentId(viewer.studentId)));
@@ -130,6 +146,26 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
     redirect(getTutorLandingPath(viewer) ?? defaultDailyTimetablePath());
   }
   const todayIso = hkTodayIso();
+  // A shared/bookmarked room link pins the date in the URL, e.g.
+  // /rooms/b?...&period=custom&from=2026-12-03&to=2026-12-03. Once that day has
+  // passed the link would keep showing the stale day (every room looked stuck on
+  // 12-3 instead of rolling to 12-4). Redirect a fully-past range to today.
+  const staleRangeRedirect =
+    period === "custom" && hasCustomRange && !allowPast
+      ? resolveStaleRoomPeriodRedirect({ fromIso, toIso }, todayIso)
+      : null;
+  if (staleRangeRedirect) {
+    const redirectQuery =
+      buildStaleRoomRedirectQuery(todayIso) ??
+      buildRoomPeriodQueryString({
+        period: "custom",
+        year: staleRangeRedirect.year,
+        month: staleRangeRedirect.month,
+        fromIso: staleRangeRedirect.fromIso,
+        toIso: staleRangeRedirect.toIso,
+      });
+    redirect(`/rooms/${encodeURIComponent(key)}?${redirectQuery}`);
+  }
   const range = (() => {
     if (period === "month") return { startIso: "", endIso: "" };
     if (period === "today") return { startIso: todayIso, endIso: todayIso };
@@ -243,6 +279,8 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
                   <input type="hidden" name="year" value={String(year)} />
                   <input type="hidden" name="month" value={String(month)} />
                   <input type="hidden" name="period" value="custom" />
+                  {/* The user picked this range on purpose — keep it even if it is in the past. */}
+                  <input type="hidden" name={ROOM_ALLOW_PAST_PARAM} value="1" />
                   <span className="text-xs font-semibold text-slate-600">Period</span>
                   <input
                     type="date"

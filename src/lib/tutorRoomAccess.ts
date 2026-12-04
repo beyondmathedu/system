@@ -3,6 +3,8 @@ import type { ViewerContext } from "@/lib/authz";
 import { defaultLessonYear } from "@/lib/lessonCalendar";
 import { readMonthPart } from "@/lib/intlFormatParts";
 import { hkTodayYmd } from "@/lib/dayTimetableShared";
+import { hkTodayIso } from "@/lib/examDateVisibility";
+import { buildRoomLinkQueryForDate } from "@/lib/roomPeriodFreshness";
 import { FALLBACK_ROOM_NAV_LINKS, type RoomNavItem } from "@/lib/roomConstants";
 
 function hkMonthNow(): number {
@@ -61,11 +63,11 @@ export function buildRoomScheduleQueryForDate(viewer: ViewerContext, dateIso: st
   if (isTutorViewer(viewer) && !isSharedIpadTutorViewer(viewer)) {
     return defaultRoomScheduleSearch(viewer);
   }
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
-  if (!m) return defaultRoomScheduleSearch(viewer);
-  const year = m[1];
-  const month = String(Number(m[2]));
-  return `year=${year}&month=${month}&period=custom&from=${dateIso}&to=${dateIso}`;
+  // Today's link uses period=today so it keeps rolling forward instead of
+  // pinning yesterday's date into the URL. Other days keep their date but are
+  // flagged allowPast=1 so the room page does not treat them as stale.
+  const linkQuery = buildRoomLinkQueryForDate({ dateIso, todayIso: hkTodayIso() });
+  return linkQuery ?? defaultRoomScheduleSearch(viewer);
 }
 
 /** 導師登入後／無權限時的預設落點 */
