@@ -15,6 +15,8 @@ import {
   studentIdsNeedingLegacyStateFallback,
 } from "@/lib/lessonYearStateLegacy";
 import { parseLessonYearStateDbRow } from "@/lib/lessonYearStateShared";
+import { mergeLessonYearStatesForView } from "@/lib/lessonCrossYearState";
+import { lessonYearStateWindowYears } from "@/lib/lessonAcademicYearWindow";
 import {
   SCHEDULE_CACHE_REVALIDATE_SEC,
   SCHEDULE_CACHE_TAG_AGGREGATES,
@@ -124,14 +126,18 @@ async function loadYearStatesForStudentIds(
   }
   if (!studentIds.length) return stateById;
 
+  // Cross-year makeups live in the row of their original lesson year but must
+  // be visible from both year pages, so the neighbouring rows are loaded and
+  // merged in (see `mergeLessonYearStatesForView`).
+  const windowYears = lessonYearStateWindowYears(year);
   const { data: stateRows, error: stateErr } = await fetchRowsInChunks({
     ids: studentIds,
     concurrency: 8,
     query: (chunk) =>
       supabase
         .from("student_lessons_year_state")
-        .select("student_id, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
-        .eq("year", year)
+        .select("student_id, year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+        .in("year", windowYears)
         .in("student_id", chunk),
   });
 
@@ -139,10 +145,19 @@ async function loadYearStatesForStudentIds(
     throw new Error(stateErr);
   }
 
+  const statesByYearByStudent: Record<string, Record<number, YearLessonState>> = {};
   for (const row of stateRows ?? []) {
     const sid = String((row as { student_id?: string }).student_id ?? "");
     if (!sid) continue;
-    stateById[sid] = parseYearLessonStateRow(row as Record<string, unknown>);
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    const byYear = statesByYearByStudent[sid] ?? {};
+    byYear[rowYear] = parseYearLessonStateRow(row as Record<string, unknown>);
+    statesByYearByStudent[sid] = byYear;
+  }
+
+  for (const [sid, byYear] of Object.entries(statesByYearByStudent)) {
+    stateById[sid] = mergeLessonYearStatesForView(year, byYear) as YearLessonState;
   }
 
   const needLegacy = studentIdsNeedingLegacyStateFallback(studentIds, stateById, year);
