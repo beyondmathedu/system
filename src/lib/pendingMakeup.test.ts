@@ -8,6 +8,7 @@ import {
   pendingMakeupHideStartIso,
   pendingMakeupLockStartIso,
   pendingMakeupOpenUntilEndIso,
+  rescheduleFromDates,
 } from "@/lib/pendingMakeup";
 
 describe("pendingMakeup month window", () => {
@@ -50,5 +51,31 @@ describe("pendingMakeup month window", () => {
     expect(formatPendingMakeupReminder("2026-12-05", "2027-01-10")).toBe(
       "Makeup until end of January",
     );
+  });
+});
+
+describe("rescheduleFromDates", () => {
+  it("collects the fromDate of every reschedule entry", () => {
+    expect(
+      rescheduleFromDates([
+        { id: "a", fromDate: "2026-12-04" },
+        { id: "b", fromDate: "2026-11-20" },
+      ]),
+    ).toEqual(new Set(["2026-12-04", "2026-11-20"]));
+  });
+
+  it("includes entries whose makeup is still pending (no toDate)", () => {
+    const dates = rescheduleFromDates([
+      { id: "a", fromDate: "2026-12-04", pending: true },
+      { id: "b", fromDate: "2026-12-11" },
+    ]);
+    expect(dates.has("2026-12-04")).toBe(true);
+    expect(dates.has("2026-12-11")).toBe(true);
+  });
+
+  it("ignores blank / missing fromDate", () => {
+    expect(rescheduleFromDates([{ id: "a" }, { id: "b", fromDate: "  " }])).toEqual(new Set());
+    expect(rescheduleFromDates(null)).toEqual(new Set());
+    expect(rescheduleFromDates(undefined)).toEqual(new Set());
   });
 });

@@ -172,3 +172,28 @@ export function pendingMakeupLockedMessage(fromDate: string): string {
   const untilLabel = ym ? `end of ${EN_MONTH[ym.month]}` : "the makeup deadline";
   return `Reschedule deadline passed (makeup window was until ${untilLabel}). You can still arrange a makeup for flexibility.`;
 }
+
+/**
+ * Dates on which this student has a reschedule entry (leave / makeup arrangement).
+ *
+ * The same "student took leave" event has TWO representations over time:
+ *   - reschedule entry `{ pending: true }` (or without `toDate`) → the original
+ *     lesson row is rendered as `Pending makeup`
+ *   - reschedule entry `{ pending: false, toDate }` → the original lesson row is
+ *     rendered as `取消`
+ *
+ * So filtering on `lessonType` alone is unstable: a guarantee granted while the
+ * leave was pending would DISAPPEAR once the admin scheduled the makeup.
+ * Keying off the reschedule entry (i.e. "was this lesson moved / is a makeup
+ * owed?") is stable across both states.
+ */
+export function rescheduleFromDates(
+  entries: ReadonlyArray<unknown> | null | undefined,
+): Set<string> {
+  const out = new Set<string>();
+  for (const e of entries ?? []) {
+    const d = String((e as { fromDate?: unknown } | null)?.fromDate ?? "").trim();
+    if (d) out.add(d);
+  }
+  return out;
+}

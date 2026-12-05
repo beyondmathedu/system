@@ -28,7 +28,7 @@ import {
   type YearLessonState,
 } from "@/lib/yearScheduleCore";
 import { scheduleRoomsMatch } from "@/lib/dayTimetableShared";
-import { PENDING_MAKEUP_TYPE_LABEL } from "@/lib/pendingMakeup";
+import { PENDING_MAKEUP_TYPE_LABEL, rescheduleFromDates } from "@/lib/pendingMakeup";
 import { monthsToLoadForScheduleRange } from "@/lib/roomScheduleMonths";
 import { loadRoomSlotTutorRulesCached } from "@/lib/roomSlotTutorRules";
 import { hasTutorNameCandidate } from "@/lib/tutorMonthCandidate";
@@ -560,11 +560,21 @@ async function fetchTutorMonthLessonRowsUncached(
     const state = stateMap.get(st.id) ?? emptyState();
     if (!hasTutorCandidateById.get(st.id)) continue;
     const periods = inactivePeriodsById.get(st.id) ?? [];
+    // Tutor 0·Single guarantee semantics:
+    //   A lesson slot that the tutor was rostered for still counts as "the tutor
+    //   turned up but had no student" when the rostered student was on leave
+    //   (Pending makeup) or when the lesson was moved to a makeup slot.
+    //
+    //   We key off the reschedule entry (not `lessonType`) because the same leave
+    //   event flips `Pending makeup` → `取消` once the makeup is scheduled; a
+    //   `lessonType`-based filter would make the guarantee disappear at that point
+    //   and silently rewrite historical payroll.
+    //
+    //   Students hidden by an inactive / graduated period still never guarantee.
+    const makeupFromDates = rescheduleFromDates(state.rescheduleEntries);
     const filtered = buildYearScheduleRowsForMonth(records, state, year, month, {
       roomSlotTutorRules,
-    }).filter(
-      (r) => r.lessonType !== "取消" && r.lessonType !== PENDING_MAKEUP_TYPE_LABEL,
-    );
+    }).filter((r) => r.lessonType !== "取消" || makeupFromDates.has(r.date));
     const studentName = formatStudentDisplayName(
       { id: st.id, name_zh: st.name_zh, name_en: st.name_en, nickname_en: st.nickname_en },
       "full",
@@ -633,7 +643,7 @@ export async function fetchTutorMonthLessonRows(
   if (!nameKey) return { rows: [], loadError: null };
   return unstable_cache(
     async () => fetchTutorMonthLessonRowsUncached(tutorDisplayNames, year, month),
-    ["tutor-month-lessons-v10", nameKey, String(year), String(month)],
+    ["tutor-month-lessons-v11", nameKey, String(year), String(month)],
     { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.aggregates, tags: [SCHEDULE_CACHE_TAG_AGGREGATES] },
   )();
 }
