@@ -18,6 +18,12 @@ import {
   parseLegacy2026StateRows,
   studentIdsNeedingLegacyStateFallback,
 } from "@/lib/lessonYearStateLegacy";
+import { mergeLessonYearStatesForView } from "@/lib/lessonCrossYearState";
+import {
+  lessonStateTouchesOtherYear,
+  planLessonYearStateWrite,
+} from "@/lib/lessonYearStateWritePlan";
+import { lessonYearStateWindowYears } from "@/lib/lessonAcademicYearWindow";
 import {
   FEE_RECORD_SELECT_WITH_SPLIT_REMARKS,
   FEE_RECORD_SELECT_WITH_SPLIT_REMARKS_LEGACY,
@@ -171,36 +177,64 @@ export async function saveLesson2026State(studentId: string, state: StudentLesso
 }
 
 export async function loadLessonYearState(studentId: string, year: number) {
+  // Cross-year makeups live in the row of their original lesson year but must
+  // be visible from both year pages, so the neighbouring rows are loaded and
+  // merged in (see `mergeLessonYearStatesForView`).
+  const windowYears = lessonYearStateWindowYears(year);
   const { data } = await supabase
     .from("student_lessons_year_state")
-    .select("attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+    .select("year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
     .eq("student_id", studentId)
-    .eq("year", year)
-    .maybeSingle();
+    .in("year", windowYears);
 
-  const yearState = data
-    ? parseLessonYearStateDbRow(data as Record<string, unknown>)
-    : { ...DEFAULT_2026_STATE };
+  const statesByYear: Record<number, StudentLesson2026State> = {};
+  for (const row of data ?? []) {
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    statesByYear[rowYear] = parseLessonYearStateDbRow(row as Record<string, unknown>);
+  }
 
-  if (year !== LEGACY_LESSON_STATE_YEAR) return yearState;
+  if (year === LEGACY_LESSON_STATE_YEAR) {
+    const legacyBatch = await loadLegacy2026StatesBatchClient([studentId]);
+    statesByYear[year] = mergeYearStateWithLegacyFallback(
+      statesByYear[year] ?? { ...DEFAULT_2026_STATE },
+      legacyBatch[studentId],
+      year,
+    );
+  }
 
-  const legacyBatch = await loadLegacy2026StatesBatchClient([studentId]);
-  return mergeYearStateWithLegacyFallback(yearState, legacyBatch[studentId], year);
+  return mergeLessonYearStatesForView(year, statesByYear);
 }
 
 export async function loadLessonYearStatesBatch(studentIds: string[], year: number) {
   if (!studentIds.length) return {} as Record<string, StudentLesson2026State>;
+  const windowYears = lessonYearStateWindowYears(year);
   const { data, error } = await fetchRowsInChunks({
     ids: studentIds,
     query: (chunk) =>
       supabase
         .from("student_lessons_year_state")
-        .select("student_id, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
-        .eq("year", year)
+        .select("student_id, year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+        .in("year", windowYears)
         .in("student_id", chunk),
   });
   if (error) throw new Error(error);
-  const yearStates = parseLegacy2026StateRows(data as Array<Record<string, unknown>>);
+
+  const statesByYearByStudent: Record<string, Record<number, StudentLesson2026State>> = {};
+  for (const row of data ?? []) {
+    const sid = String((row as { student_id?: string }).student_id ?? "");
+    if (!sid) continue;
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    const byYear = statesByYearByStudent[sid] ?? {};
+    byYear[rowYear] = parseLessonYearStateDbRow(row as Record<string, unknown>);
+    statesByYearByStudent[sid] = byYear;
+  }
+
+  const yearStates: Record<string, StudentLesson2026State> = {};
+  for (const sid of studentIds) {
+    yearStates[sid] = mergeLessonYearStatesForView(year, statesByYearByStudent[sid] ?? {});
+  }
 
   const needLegacy = studentIdsNeedingLegacyStateFallback(studentIds, yearStates, year);
   if (!needLegacy.length) {
@@ -209,6 +243,32 @@ export async function loadLessonYearStatesBatch(studentIds: string[], year: numb
 
   const legacyStates = await loadLegacy2026StatesBatchClient(needLegacy);
   return mergeYearStatesBatchWithLegacyFallback(studentIds, year, yearStates, legacyStates);
+}
+
+/**
+ * Load the raw per-year rows for the write window (no merge).
+ *
+ * The write path needs the rows SEPARATELY so it can rebuild each row from its
+ * own perspective — writing the merged blob back would duplicate carried keys.
+ */
+async function loadLessonYearRowsByYear(
+  studentId: string,
+  year: number,
+): Promise<Record<number, StudentLesson2026State>> {
+  const windowYears = lessonYearStateWindowYears(year);
+  const { data } = await supabase
+    .from("student_lessons_year_state")
+    .select("year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+    .eq("student_id", studentId)
+    .in("year", windowYears);
+
+  const rowsByYear: Record<number, StudentLesson2026State> = {};
+  for (const row of data ?? []) {
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    rowsByYear[rowYear] = parseLessonYearStateDbRow(row as Record<string, unknown>);
+  }
+  return rowsByYear;
 }
 
 export type SaveLessonYearStatePatchOptions = {
@@ -220,6 +280,14 @@ export type SaveLessonYearStatePatchOptions = {
   lastSavedAttendance?: Record<string, boolean>;
   /** When set, overrides are merged via RPC using only these date keys. */
   overrideDateKeys?: readonly string[];
+  /**
+   * The page's FULL merged state (all fields), not just the dirty ones.
+   *
+   * It is used to work out whether the save touches another calendar year's
+   * row (a cross-year makeup). Passing it avoids an extra database read on
+   * every save — the state the page already holds has everything needed.
+   */
+  fullState?: StudentLesson2026State;
 };
 
 export async function patchLessonYearOverrides(
@@ -270,6 +338,69 @@ export async function patchLessonYearAttendance(
   }
 }
 
+/**
+ * Save a patch that touches data owned by another calendar year's row.
+ *
+ * The simple path ("write my whole column into my own row") cannot be used,
+ * because it would file a cross-year makeup under the wrong year. Instead the
+ * save is planned per row (see `planLessonYearStateWrite`) and each row is
+ * upserted with only the columns it owns.
+ *
+ * The RPC merge paths (`patch_lesson_year_attendance` /
+ * `patch_lesson_year_overrides`) are skipped here: they merge into a single
+ * row and cannot express "this key belongs to the 2026 row, that key to 2027".
+ */
+async function saveLessonYearStatePatchCrossYear(
+  studentId: string,
+  year: number,
+  patch: Partial<StudentLesson2026State>,
+  fields: readonly LessonYearStateField[],
+  dbRowsByYear: Record<number, StudentLesson2026State>,
+  options?: SaveLessonYearStatePatchOptions,
+) {
+  // The page's view = its own row merged with the neighbouring rows.
+  const viewState = mergeLessonYearStatesForView(year, dbRowsByYear);
+  const plan = planLessonYearStateWrite({
+    viewYear: year,
+    viewState: {
+      ...viewState,
+      ...patch,
+    },
+    dbRowsByYear,
+    fields,
+  });
+
+  const payloads: Record<string, unknown>[] = [];
+  for (const [rowYear, rowPayload] of plan.entries()) {
+    const payload = buildLessonYearStateUpsertRow(
+      studentId,
+      rowYear,
+      {
+        attendance: rowPayload.attendance,
+        hiddenDates: rowPayload.hiddenDates,
+        overrides: rowPayload.overrides,
+        rescheduleEntries: rowPayload.rescheduleEntries,
+        extraEntries: rowPayload.extraEntries,
+      } as Partial<StudentLesson2026State>,
+      fields.filter((field) => rowPayload[field] !== undefined),
+    );
+    if (payload) payloads.push(payload);
+  }
+
+  if (!payloads.length) return;
+
+  const { error } = await supabase
+    .from("student_lessons_year_state")
+    .upsert(payloads, { onConflict: "student_id,year" });
+  if (error) throw new Error(error.message);
+
+  if (!options?.skipScheduleCacheRevalidate) {
+    // A cross-year change can move billing between months, so the fee sheet
+    // cache has to be purged too — not just the schedule caches.
+    notifyScheduleCachesStale("all");
+  }
+}
+
 export async function saveLessonYearStatePatch(
   studentId: string,
   year: number,
@@ -277,6 +408,30 @@ export async function saveLessonYearStatePatch(
   fields: readonly LessonYearStateField[],
   options?: SaveLessonYearStatePatchOptions,
 ) {
+  // Cross-year save: a makeup whose original lesson is in another calendar
+  // year, or a date outside this page's year. The data has to be filed under
+  // the row that owns it, so it cannot go through the "write my whole column
+  // into my own row" shortcut below.
+  //
+  // The check uses the page's full state, so the common case (a same-year
+  // save) needs no extra database read. The raw rows are only fetched when a
+  // cross-year save is actually detected.
+  const fullState = options?.fullState;
+  const touchesOtherYear = lessonStateTouchesOtherYear({
+    viewYear: year,
+    patch,
+    fields,
+    changedAttendanceKeys: options?.attendanceKeys,
+    changedOverrideKeys: options?.overrideDateKeys,
+    fullState,
+  });
+
+  if (touchesOtherYear) {
+    const dbRowsByYear = await loadLessonYearRowsByYear(studentId, year);
+    await saveLessonYearStatePatchCrossYear(studentId, year, patch, fields, dbRowsByYear, options);
+    return;
+  }
+
   const attendanceOnly = fields.length === 1 && fields[0] === "attendance";
   const overridesOnly = fields.length === 1 && fields[0] === "overrides";
 
