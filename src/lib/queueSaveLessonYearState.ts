@@ -135,6 +135,10 @@ async function flushKey(key: string, studentId: string, year: number): Promise<v
           attendanceKeys,
           lastSavedAttendance: lastSaved?.attendance,
           overrideDateKeys,
+          // The full state lets the save path work out whether this save
+          // touches another calendar year's row (a cross-year makeup) without
+          // an extra database read.
+          fullState: snapshot,
         }),
       );
 

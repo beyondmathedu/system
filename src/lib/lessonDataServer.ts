@@ -22,6 +22,8 @@ import {
   parseLegacy2026StateRows,
   studentIdsNeedingLegacyStateFallback,
 } from "@/lib/lessonYearStateLegacy";
+import { mergeLessonYearStatesForView } from "@/lib/lessonCrossYearState";
+import { lessonYearStateWindowYears } from "@/lib/lessonAcademicYearWindow";
 import {
   FEE_RECORD_SELECT_WITH_SPLIT_REMARKS,
   FEE_RECORD_SELECT_WITH_SPLIT_REMARKS_LEGACY,
@@ -284,19 +286,34 @@ export async function loadLessonYearStateServer(
   studentId: string,
   year: number,
 ): Promise<StudentLesson2026State> {
+  // Cross-year makeups (e.g. 2026-12-28 → 2027-01-02) live in the row of
+  // their original lesson year but must be visible from both year pages, so
+  // the neighbouring rows are loaded and merged in.
+  const windowYears = lessonYearStateWindowYears(year);
   const { data } = await supabase
     .from("student_lessons_year_state")
-    .select("attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+    .select("year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
     .eq("student_id", studentId)
-    .eq("year", year)
-    .maybeSingle();
-  const yearState = data
-    ? parseLessonYearStateDbRow(data as Record<string, unknown>)
-    : { ...DEFAULT_LESSON_YEAR_STATE };
-  if (year !== LEGACY_LESSON_STATE_YEAR) return yearState;
+    .in("year", windowYears);
 
-  const legacyMap = await loadLegacy2026StatesBatchServer(supabase, [studentId]);
-  return mergeYearStateWithLegacyFallback(yearState, legacyMap[studentId], year);
+  const statesByYear: Record<number, StudentLesson2026State> = {};
+  for (const row of data ?? []) {
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    statesByYear[rowYear] = parseLessonYearStateDbRow(row as Record<string, unknown>);
+  }
+
+  const ownYearState = statesByYear[year] ?? { ...DEFAULT_LESSON_YEAR_STATE };
+  if (year === LEGACY_LESSON_STATE_YEAR) {
+    const legacyMap = await loadLegacy2026StatesBatchServer(supabase, [studentId]);
+    statesByYear[year] = mergeYearStateWithLegacyFallback(
+      ownYearState,
+      legacyMap[studentId],
+      year,
+    );
+  }
+
+  return mergeLessonYearStatesForView(year, statesByYear);
 }
 
 export async function loadLessonScheduleRecordsBatchServer(
@@ -328,18 +345,37 @@ export async function loadLessonYearStatesBatchServer(
   year: number,
 ): Promise<Record<string, StudentLesson2026State>> {
   if (!studentIds.length) return {};
+  // Cross-year makeups live in the row of their original lesson year but must
+  // be visible from both year pages, so the neighbouring rows are loaded and
+  // merged in (see `mergeLessonYearStatesForView`).
+  const windowYears = lessonYearStateWindowYears(year);
   const { data, error } = await fetchRowsInChunks({
     ids: studentIds,
     concurrency: 8,
     query: (chunk) =>
       supabase
         .from("student_lessons_year_state")
-        .select("student_id, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
-        .eq("year", year)
+        .select("student_id, year, attendance, hidden_dates, overrides, reschedule_entries, extra_entries")
+        .in("year", windowYears)
         .in("student_id", chunk),
   });
   if (error) throw new Error(error);
-  const yearStates = parseLegacy2026StateRows(data as Array<Record<string, unknown>>);
+
+  const statesByYearByStudent: Record<string, Record<number, StudentLesson2026State>> = {};
+  for (const row of data ?? []) {
+    const sid = String((row as { student_id?: string }).student_id ?? "");
+    if (!sid) continue;
+    const rowYear = Number((row as { year?: number }).year);
+    if (!Number.isFinite(rowYear)) continue;
+    const byYear = statesByYearByStudent[sid] ?? {};
+    byYear[rowYear] = parseLessonYearStateDbRow(row as Record<string, unknown>);
+    statesByYearByStudent[sid] = byYear;
+  }
+
+  const yearStates: Record<string, StudentLesson2026State> = {};
+  for (const sid of studentIds) {
+    yearStates[sid] = mergeLessonYearStatesForView(year, statesByYearByStudent[sid] ?? {});
+  }
 
   const needLegacy = studentIdsNeedingLegacyStateFallback(studentIds, yearStates, year);
   if (!needLegacy.length) {

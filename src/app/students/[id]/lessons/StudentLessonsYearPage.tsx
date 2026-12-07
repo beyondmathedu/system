@@ -74,11 +74,11 @@ import {
 import { studentPortalHomePath } from "@/lib/studentPortalAccess";
 import { lessonYearStateFieldsFromPatch } from "@/lib/lessonYearStateShared";
 import {
-  getLessonSystemStartIso,
   LESSON_SYSTEM_START_LABEL_ZH,
   LESSON_SYSTEM_START_MONTH,
   LESSON_SYSTEM_START_YEAR,
 } from "@/lib/lessonSystemStart";
+import { lessonEditWindowForYear } from "@/lib/lessonAcademicYearWindow";
 import {
   formatHiddenScheduleKeyLabel,
   hiddenScheduleRuleDateStorageKey,
@@ -988,8 +988,12 @@ export function StudentLessonsYearPage({
   const [filterType, setFilterType] = useState("");
   const [sortConfig, setSortConfig] = useState<ScheduleSortConfig>(null);
   const [inactiveFromByName, setInactiveFromByName] = useState<Map<string, string>>(new Map());
-  const yearMin = getLessonSystemStartIso(targetYear);
-  const yearMax = `${targetYear}-12-31`;
+  // Editable window follows the ACADEMIC year (Sept → Aug), not the calendar
+  // year: a lesson on 2026-12-28 and a lesson on 2027-01-02 belong to the same
+  // school year, so the 2026 page must be able to reach into 2027 (and the
+  // 2027 page back into 2026) — otherwise a cross-year makeup is impossible
+  // to create. See `lessonAcademicYearWindow`.
+  const { yearMin, yearMax } = lessonEditWindowForYear(targetYear);
 
   function displayTutorInCell(raw: string, dateIso: string): string {
     const t = raw.trim();
@@ -997,6 +1001,19 @@ export function StudentLessonsYearPage({
     // Before leave-start keep name; on/after leave-start show blank.
     if (shouldBlankInactiveTutorForDate(inactiveFromByName, t, dateIso)) return "—";
     return t;
+  }
+
+  /**
+   * Is the date inside this page's editable window?
+   *
+   * The window follows the ACADEMIC year, so a makeup may cross New Year
+   * (2026-12-28 → 2027-01-02) as long as both dates fall in the same school
+   * year.
+   */
+  function isWithinEditWindow(dateIso: string): boolean {
+    const d = dateIso.trim();
+    if (!d) return false;
+    return d >= yearMin && d <= yearMax;
   }
 
   function persistYearState(next: {
@@ -1714,9 +1731,13 @@ export function StudentLessonsYearPage({
 
   const scheduleRows = useMemo(() => {
     if (!studentId) return [];
-    return buildStudentScheduleRows(records, scheduleMapperState, targetYear, hkTodayYmd, scheduleBuildOptions).filter(
-      (r) => keepScheduleRowVisibleDuringInactive(r) || !isLessonDateHiddenByInactivePeriod(r.date),
-    );
+    return buildStudentScheduleRows(records, scheduleMapperState, targetYear, hkTodayYmd, scheduleBuildOptions)
+      .filter((r) => keepScheduleRowVisibleDuringInactive(r) || !isLessonDateHiddenByInactivePeriod(r.date))
+      // The merged state carries entries from the neighbouring year. A makeup
+      // whose lesson happens OUTSIDE this page's academic-year window does not
+      // belong on this page (it belongs to the other year's page), so it is
+      // filtered out here — otherwise it would show up as a stray row.
+      .filter((r) => r.date >= yearMin && r.date <= yearMax);
   }, [
     records,
     studentId,
@@ -1725,6 +1746,8 @@ export function StudentLessonsYearPage({
     hkTodayYmd,
     scheduleBuildOptions,
     isLessonDateHiddenByInactivePeriod,
+    yearMin,
+    yearMax,
   ]);
 
   const scheduleRowById = useMemo(() => {
@@ -2216,8 +2239,8 @@ export function StudentLessonsYearPage({
       return;
     }
     if (newDate < yearMin || newDate > yearMax) {
-      setRowEditSaveStatus(`Date must be within ${targetYear}.`);
-      setSelectionError(`Date must be within ${targetYear}.`);
+      setRowEditSaveStatus(`Date must be between ${yearMin} and ${yearMax}.`);
+      setSelectionError(`Date must be between ${yearMin} and ${yearMax}.`);
       return;
     }
     if (!finalTime) {
@@ -2516,8 +2539,12 @@ export function StudentLessonsYearPage({
           return;
         }
         if (newDate < yearMin || newDate > yearMax) {
-          setBulkEditSaveStatus(`Date for ${lessonLabel} must be within ${targetYear}.`);
-          setSelectionError(`Date for ${lessonLabel} must be within ${targetYear}.`);
+          setBulkEditSaveStatus(
+            `Date for ${lessonLabel} must be between ${yearMin} and ${yearMax}.`,
+          );
+          setSelectionError(
+            `Date for ${lessonLabel} must be between ${yearMin} and ${yearMax}.`,
+          );
           return;
         }
 
@@ -2621,8 +2648,8 @@ export function StudentLessonsYearPage({
         return;
       }
       if (newDate < yearMin || newDate > yearMax) {
-        setBulkEditSaveStatus(`Date must be within ${targetYear}.`);
-        setSelectionError(`Date must be within ${targetYear}.`);
+        setBulkEditSaveStatus(`Date must be between ${yearMin} and ${yearMax}.`);
+        setSelectionError(`Date must be between ${yearMin} and ${yearMax}.`);
         return;
       }
 
@@ -3912,6 +3939,12 @@ export function StudentLessonsYearPage({
                           }
                           const from = fromLessonDate.trim();
                           const to = toLessonDate.trim();
+                          if (!isWithinEditWindow(from) || !isWithinEditWindow(to)) {
+                            const msg = `Both dates must be between ${yearMin} and ${yearMax}.`;
+                            setEditSaveStatus(msg);
+                            setSelectionError(msg);
+                            return;
+                          }
                           const finalTime = editForm.timeCustom.trim()
                             ? editForm.timeCustom.trim()
                             : editForm.timePreset.trim();
@@ -4315,6 +4348,12 @@ export function StudentLessonsYearPage({
                             if (!date) {
                               setExtraSaveStatus("Please fill extra lesson date.");
                               setSelectionError("Please fill extra lesson date first.");
+                              return;
+                            }
+                            if (!isWithinEditWindow(date)) {
+                              const msg = `Extra lesson date must be between ${yearMin} and ${yearMax}.`;
+                              setExtraSaveStatus(msg);
+                              setSelectionError(msg);
                               return;
                             }
                             const finalTime = extraForm.timeCustom.trim()
