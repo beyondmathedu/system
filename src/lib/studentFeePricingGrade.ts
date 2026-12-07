@@ -85,6 +85,7 @@ export function gradeForFeePricing(
   feePricingGradeStored: string,
   heldBackYears?: ReadonlySet<number> | readonly number[] | null,
   historyByAcademicYear?: GradeHistoryByAcademicYear | null,
+  todayOverride?: string,
 ): string {
   const fgRaw = normalizeGradeCode(feePricingGradeStored);
   if (/^F[1-6]$/.test(fgRaw)) return fgRaw;
@@ -94,6 +95,7 @@ export function gradeForFeePricing(
     sheetMonth,
     historyByAcademicYear,
     heldBackYears,
+    todayOverride,
   });
 }
 

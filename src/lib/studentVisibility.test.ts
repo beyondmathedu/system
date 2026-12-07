@@ -17,6 +17,13 @@ import {
 } from "@/lib/studentVisibility";
 import { collectBillableLessonDatesForMonth } from "@/lib/feeRecordLessonDates";
 
+/**
+ * Fix "today" so the Sept-1 rollback does not drift with the real clock.
+ * 2026-09-15 sits after the 2026-09-01 promotion and before 2027-09-01, which
+ * is the window these expectations were written for.
+ */
+const TODAY = "2026-09-15";
+
 describe("period-based inactivity", () => {
   const studentId = "00265";
   const periods: StudentInactivePeriod[] = [
@@ -71,6 +78,7 @@ describe("period-based inactivity", () => {
       studentId,
       grade: "F3",
       year: 2026,
+      todayOverride: TODAY,
     });
     expect(checker("2026-07-02")).toBe(true);
     expect(checker("2026-10-01")).toBe(false);
@@ -84,6 +92,7 @@ describe("period-based inactivity", () => {
       studentId: "00264",
       grade: "F6",
       year: 2026,
+      todayOverride: TODAY,
     });
     expect(checker("2026-08-15")).toBe(false);
     expect(checker("2026-09-05")).toBe(false);
@@ -96,6 +105,7 @@ describe("period-based inactivity", () => {
       grade: "F6",
       year: 2026,
       firstMonth: 5,
+      todayOverride: TODAY,
     });
     expect(gaps.some((g) => g.months.some((m) => m >= 5 && m <= 8))).toBe(false);
   });
@@ -107,6 +117,7 @@ describe("period-based inactivity", () => {
         manualInactiveEffective: null,
         year: 2026,
         dateIso: "2026-08-15",
+        todayOverride: TODAY,
       }),
     ).toBe(false);
   });
@@ -194,6 +205,7 @@ describe("isStudentHiddenForFeeSheetMonth", () => {
       manualInactiveEffective: "2026-07-01",
       reactivateDate: "2026-08-31",
       year: 2026,
+      todayOverride: TODAY,
     });
     expect(checker?.("2026-08-31")).toBe(true);
     expect(checker?.("2026-09-01")).toBe(false);
@@ -206,6 +218,7 @@ describe("makeStudentInactiveDateChecker", () => {
     manualInactiveEffective: "2026-07-01",
     reactivateDate: "2026-09-01",
     year: 2026,
+    todayOverride: TODAY,
   });
 
   it("marks July and August dates inactive", () => {
@@ -226,6 +239,7 @@ describe("collectBillableLessonDatesForMonth inactive pause", () => {
       manualInactiveEffective: "2026-07-01",
       reactivateDate: "2026-09-01",
       year: 2026,
+      todayOverride: TODAY,
     });
     const july = collectBillableLessonDatesForMonth({
       records: [],
@@ -253,6 +267,7 @@ describe("collectBillableLessonDatesForMonth inactive pause", () => {
       manualInactiveEffective: "2026-07-01",
       reactivateDate: "2026-08-31",
       year: 2026,
+      todayOverride: TODAY,
     });
     const august = collectBillableLessonDatesForMonth({
       records: [],
@@ -274,6 +289,7 @@ describe("getInactiveMonthGapsInYear", () => {
       reactivateDate: "2026-09-01",
       year: 2026,
       firstMonth: 1,
+      todayOverride: TODAY,
     });
     expect(gaps).toEqual([
       {
@@ -305,6 +321,7 @@ describe("auto F.6 inactive window (1 May–1 Sep)", () => {
         manualInactiveEffective: null,
         year: 2026,
         dateIso: "2026-05-01",
+        todayOverride: TODAY,
       }),
     ).toBe(false);
     expect(
@@ -313,6 +330,7 @@ describe("auto F.6 inactive window (1 May–1 Sep)", () => {
         manualInactiveEffective: null,
         year: 2026,
         dateIso: "2026-07-01",
+        todayOverride: TODAY,
       }),
     ).toBe(false);
     expect(
@@ -321,6 +339,7 @@ describe("auto F.6 inactive window (1 May–1 Sep)", () => {
         manualInactiveEffective: null,
         year: 2026,
         dateIso: "2026-08-31",
+        todayOverride: TODAY,
       }),
     ).toBe(false);
     expect(
@@ -329,6 +348,7 @@ describe("auto F.6 inactive window (1 May–1 Sep)", () => {
         manualInactiveEffective: null,
         year: 2026,
         dateIso: "2026-09-01",
+        todayOverride: TODAY,
       }),
     ).toBe(false);
   });

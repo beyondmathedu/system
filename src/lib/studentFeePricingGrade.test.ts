@@ -16,6 +16,13 @@ const tier: StudentFeeTierSettings = {
   lesson_tier_break_after: 8,
 };
 
+/**
+ * Fix "today" so the Sept-1 rollback does not drift with the real clock.
+ * 2026-09-15 sits after the 2026-09-01 promotion and before 2027-09-01, which
+ * is the window these expectations were written for.
+ */
+const TODAY = "2026-09-15";
+
 describe("monthly threshold tuition", () => {
   it("≤7 lessons: all Normal", () => {
     expect(sumSlotTuitionHkdByLessonCount({ lessonCount: 7, gradeFor: "F2", feeTierSettings: tier })).toBe(
@@ -52,45 +59,45 @@ describe("monthly threshold tuition", () => {
 
 describe("inferGradeAtSheetEnd after 1 Sept promotion", () => {
   it("rolls current F.4 back to F.3 for August 2026", () => {
-    expect(inferGradeAtSheetEnd("F.4", 2026, 8)).toBe("F3");
-    expect(inferGradeAtSheetEnd("F4", 2026, 9)).toBe("F4");
+    expect(inferGradeAtSheetEnd("F.4", 2026, 8, null, TODAY)).toBe("F3");
+    expect(inferGradeAtSheetEnd("F4", 2026, 9, null, TODAY)).toBe("F4");
   });
 
   it("maps each current form to the pre-Sept form for May–August 2026", () => {
     const before = [5, 6, 7, 8] as const;
     for (const month of before) {
-      expect(inferGradeAtSheetEnd("F2", 2026, month)).toBe("F1");
-      expect(inferGradeAtSheetEnd("F3", 2026, month)).toBe("F2");
-      expect(inferGradeAtSheetEnd("F4", 2026, month)).toBe("F3");
-      expect(inferGradeAtSheetEnd("F5", 2026, month)).toBe("F4");
-      expect(inferGradeAtSheetEnd("F6", 2026, month)).toBe("F5");
-      expect(inferGradeAtSheetEnd("F1", 2026, month)).toBe("F1");
+      expect(inferGradeAtSheetEnd("F2", 2026, month, null, TODAY)).toBe("F1");
+      expect(inferGradeAtSheetEnd("F3", 2026, month, null, TODAY)).toBe("F2");
+      expect(inferGradeAtSheetEnd("F4", 2026, month, null, TODAY)).toBe("F3");
+      expect(inferGradeAtSheetEnd("F5", 2026, month, null, TODAY)).toBe("F4");
+      expect(inferGradeAtSheetEnd("F6", 2026, month, null, TODAY)).toBe("F5");
+      expect(inferGradeAtSheetEnd("F1", 2026, month, null, TODAY)).toBe("F1");
     }
   });
 
   it("keeps the post-Sept form from September 2026 onward", () => {
     for (const month of [9, 10, 11, 12] as const) {
-      expect(inferGradeAtSheetEnd("F2", 2026, month)).toBe("F2");
-      expect(inferGradeAtSheetEnd("F3", 2026, month)).toBe("F3");
-      expect(inferGradeAtSheetEnd("F4", 2026, month)).toBe("F4");
-      expect(inferGradeAtSheetEnd("F5", 2026, month)).toBe("F5");
-      expect(inferGradeAtSheetEnd("F6", 2026, month)).toBe("F6");
+      expect(inferGradeAtSheetEnd("F2", 2026, month, null, TODAY)).toBe("F2");
+      expect(inferGradeAtSheetEnd("F3", 2026, month, null, TODAY)).toBe("F3");
+      expect(inferGradeAtSheetEnd("F4", 2026, month, null, TODAY)).toBe("F4");
+      expect(inferGradeAtSheetEnd("F5", 2026, month, null, TODAY)).toBe("F5");
+      expect(inferGradeAtSheetEnd("F6", 2026, month, null, TODAY)).toBe("F6");
     }
   });
 
   it("skips held-back Sept years when rolling back", () => {
     // Current F4 stayed F4 through 2026/9 留班 → Aug 2026 is still F4 (not F3).
-    expect(inferGradeAtSheetEnd("F4", 2026, 8, [2026])).toBe("F4");
-    expect(inferGradeAtSheetEnd("F4", 2026, 9, [2026])).toBe("F4");
+    expect(inferGradeAtSheetEnd("F4", 2026, 8, [2026], TODAY)).toBe("F4");
+    expect(inferGradeAtSheetEnd("F4", 2026, 9, [2026], TODAY)).toBe("F4");
     // Still rolls across an earlier real promotion (2025/9).
-    expect(inferGradeAtSheetEnd("F4", 2025, 8, [2026])).toBe("F3");
+    expect(inferGradeAtSheetEnd("F4", 2025, 8, [2026], TODAY)).toBe("F3");
   });
 
   it("uses the lesson date's month on inferGradeOnDate", () => {
-    expect(inferGradeOnDate("F4", "2026-08-31")).toBe("F3");
-    expect(inferGradeOnDate("F4", "2026-09-01")).toBe("F4");
-    expect(inferGradeOnDate("F.6", "2026-06-15")).toBe("F5");
-    expect(inferGradeOnDate("F.6", "2026-09-02")).toBe("F6");
-    expect(inferGradeOnDate("F4", "2026-08-15", [2026])).toBe("F4");
+    expect(inferGradeOnDate("F4", "2026-08-31", null, TODAY)).toBe("F3");
+    expect(inferGradeOnDate("F4", "2026-09-01", null, TODAY)).toBe("F4");
+    expect(inferGradeOnDate("F.6", "2026-06-15", null, TODAY)).toBe("F5");
+    expect(inferGradeOnDate("F.6", "2026-09-02", null, TODAY)).toBe("F6");
+    expect(inferGradeOnDate("F4", "2026-08-15", [2026], TODAY)).toBe("F4");
   });
 });
