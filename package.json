@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "lint:ci": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:fakeclock": "vitest run --config vitest.fakeclock.config.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.0",

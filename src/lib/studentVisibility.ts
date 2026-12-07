@@ -286,12 +286,15 @@ export function isStudentInactiveOnDate(input: {
   dateIso: string;
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
   historyByAcademicYear?: GradeHistoryByAcademicYear | null;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): boolean {
   const gradeOnDate = getStudentGradeForDate({
     currentGrade: input.grade ?? "",
     dateIso: input.dateIso,
     heldBackYears: input.heldBackYears,
     historyByAcademicYear: input.historyByAcademicYear,
+    todayOverride: input.todayOverride,
   });
   const y = Number(String(input.dateIso ?? "").slice(0, 4)) || input.year;
   const eff = resolveStudentInactiveEffectiveDate({
@@ -349,6 +352,8 @@ export function getInactiveMonthGapsInYearFromPeriods(input: {
   firstMonth?: number;
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
   historyByAcademicYear?: GradeHistoryByAcademicYear | null;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): InactiveMonthGap[] {
   const startMonth = input.firstMonth ?? 1;
   const fullyInactive: number[] = [];
@@ -366,6 +371,7 @@ export function getInactiveMonthGapsInYearFromPeriods(input: {
         dateIso: monthStart,
         heldBackYears: input.heldBackYears,
         historyByAcademicYear: input.historyByAcademicYear,
+        todayOverride: input.todayOverride,
       }),
       year: input.year,
     });
@@ -414,6 +420,8 @@ export function getInactiveMonthGapsInYear(input: {
   reactivateDate?: string | null;
   year: number;
   firstMonth?: number;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): InactiveMonthGap[] {
   const eff = resolveStudentInactiveEffectiveDate({
     grade: input.grade,
@@ -435,6 +443,7 @@ export function getInactiveMonthGapsInYear(input: {
     grade: input.grade,
     year: input.year,
     firstMonth: input.firstMonth,
+    todayOverride: input.todayOverride,
   });
 }
 
@@ -472,6 +481,8 @@ export function makeStudentInactiveDateChecker(input: {
   manualInactiveEffective?: string | null;
   reactivateDate?: string | null;
   year: number;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): ((dateIso: string) => boolean) | undefined {
   const eff = String(input.manualInactiveEffective ?? "").trim();
   if (!eff) return undefined;
@@ -482,6 +493,7 @@ export function makeStudentInactiveDateChecker(input: {
       reactivateDate: input.reactivateDate,
       year: input.year,
       dateIso,
+      todayOverride: input.todayOverride,
     });
 }
 
@@ -492,6 +504,8 @@ export function makeStudentInactiveDateCheckerFromPeriods(input: {
   year: number;
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
   historyByAcademicYear?: GradeHistoryByAcademicYear | null;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): (dateIso: string) => boolean {
   const base = [...input.periods];
   return (dateIso: string) => {
@@ -504,6 +518,7 @@ export function makeStudentInactiveDateCheckerFromPeriods(input: {
         dateIso,
         heldBackYears: input.heldBackYears,
         historyByAcademicYear: input.historyByAcademicYear,
+        todayOverride: input.todayOverride,
       }),
       year: y,
     });

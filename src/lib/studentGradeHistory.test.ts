@@ -6,6 +6,13 @@ import {
 } from "@/lib/studentGradeHistory";
 import { gradeForFeePricing } from "@/lib/studentFeePricingGrade";
 
+/**
+ * Fix "today" so the Sept-1 rollback does not drift with the real clock.
+ * 2026-09-15 sits after the 2026-09-01 promotion and before 2027-09-01, which
+ * is the window these expectations were written for.
+ */
+const TODAY = "2026-09-15";
+
 describe("Case A: normal progression via Grade History", () => {
   const history = {
     ...historyEntry("2025-26", "F3", "normal"),
@@ -20,6 +27,7 @@ describe("Case A: normal progression via Grade History", () => {
         sheetYear: 2026,
         sheetMonth: 8,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
     expect(
@@ -28,6 +36,7 @@ describe("Case A: normal progression via Grade History", () => {
         sheetYear: 2026,
         sheetMonth: 9,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F4");
     expect(
@@ -36,6 +45,7 @@ describe("Case A: normal progression via Grade History", () => {
         sheetYear: 2027,
         sheetMonth: 8,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F4");
     expect(
@@ -44,6 +54,7 @@ describe("Case A: normal progression via Grade History", () => {
         sheetYear: 2027,
         sheetMonth: 9,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F5");
   });
@@ -63,6 +74,7 @@ describe("Case B: repeating year via Grade History", () => {
         sheetYear: 2026,
         sheetMonth: 8,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
     expect(
@@ -71,6 +83,7 @@ describe("Case B: repeating year via Grade History", () => {
         sheetYear: 2026,
         sheetMonth: 9,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
     expect(
@@ -79,6 +92,7 @@ describe("Case B: repeating year via Grade History", () => {
         sheetYear: 2027,
         sheetMonth: 8,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
     expect(
@@ -87,6 +101,7 @@ describe("Case B: repeating year via Grade History", () => {
         sheetYear: 2027,
         sheetMonth: 9,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F4");
   });
@@ -98,6 +113,7 @@ describe("Case B: repeating year via Grade History", () => {
         sheetYear: 2026,
         sheetMonth: 9,
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
   });
@@ -109,12 +125,13 @@ describe("Case D: Fee Table pricing uses same history lookup", () => {
   };
 
   it("gradeForFeePricing matches getStudentGradeForMonth", () => {
-    const fromFee = gradeForFeePricing("F4", 2026, 9, "", null, history);
+    const fromFee = gradeForFeePricing("F4", 2026, 9, "", null, history, TODAY);
     const fromMonth = getStudentGradeForMonth({
       currentGrade: "F4",
       sheetYear: 2026,
       sheetMonth: 9,
       historyByAcademicYear: history,
+      todayOverride: TODAY,
     });
     expect(fromFee).toBe(fromMonth);
     expect(fromFee).toBe("F3");
@@ -126,6 +143,7 @@ describe("Case D: Fee Table pricing uses same history lookup", () => {
         currentGrade: "F4",
         dateIso: "2026-09-15",
         historyByAcademicYear: history,
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
     expect(
@@ -136,6 +154,7 @@ describe("Case D: Fee Table pricing uses same history lookup", () => {
           ...historyEntry("2025-26", "F3", "normal"),
           ...history,
         },
+        todayOverride: TODAY,
       }),
     ).toBe("F3");
   });
@@ -149,6 +168,7 @@ describe("fallback without history still uses held-back years", () => {
         sheetYear: 2026,
         sheetMonth: 8,
         heldBackYears: [2026],
+        todayOverride: TODAY,
       }),
     ).toBe("F4");
   });

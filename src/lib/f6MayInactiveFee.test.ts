@@ -6,6 +6,13 @@ import {
 } from "@/lib/studentVisibility";
 import { getStudentGradeForMonth } from "@/lib/studentGradeHistory";
 
+/**
+ * Fix "today" so the Sept-1 rollback does not drift with the real clock.
+ * 2026-09-15 sits after the 2026-09-01 promotion and before 2027-09-01, which
+ * is the window these expectations were written for.
+ */
+const TODAY = "2026-09-15";
+
 describe("graduated F6 May inactive on fee sheet", () => {
   const periods = buildStudentInactivePeriodsById([
     {
@@ -21,6 +28,7 @@ describe("graduated F6 May inactive on fee sheet", () => {
       currentGrade: "F6",
       sheetYear: 2026,
       sheetMonth: 5,
+      todayOverride: TODAY,
     });
     expect(gradeMay).toBe("F5");
     expect(
@@ -40,6 +48,7 @@ describe("graduated F6 May inactive on fee sheet", () => {
       studentId: "00100",
       grade: "F6",
       year: 2026,
+      todayOverride: TODAY,
     });
     expect(checker("2026-04-30")).toBe(false);
     expect(checker("2026-05-01")).toBe(true);

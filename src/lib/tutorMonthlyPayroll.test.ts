@@ -16,6 +16,13 @@ import type { TutorMonthLessonRow } from "@/lib/roomScheduleAggregate";
 const rates: TutorPayRates = { junior: 100, senior: 200, single: 150 };
 const FIRST_SEAT = 80;
 
+/**
+ * Fix "today" so the Sept-1 rollback does not drift with the real clock.
+ * 2026-09-15 sits after the 2026-09-01 promotion and before 2027-09-01, which
+ * is the window these expectations were written for.
+ */
+const TODAY = "2026-09-15";
+
 function row(
   partial: Partial<TutorMonthLessonRow> & Pick<TutorMonthLessonRow, "rowKey" | "studentId" | "grade">,
 ): TutorMonthLessonRow {
@@ -36,17 +43,17 @@ function row(
 
 describe("tutor monthly grade band after 1 Sept promotion", () => {
   it("treats inferred pre-Sept F.3 as Junior and post-Sept F.4 as Senior", () => {
-    expect(classifyGradeBand(inferGradeOnDate("F4", "2026-08-15"))).toBe("junior");
-    expect(classifyGradeBand(inferGradeOnDate("F4", "2026-09-01"))).toBe("senior");
+    expect(classifyGradeBand(inferGradeOnDate("F4", "2026-08-15", null, TODAY))).toBe("junior");
+    expect(classifyGradeBand(inferGradeOnDate("F4", "2026-09-01", null, TODAY))).toBe("senior");
   });
 
   it("keeps F.1–F.2 junior and F.5–F.6 senior on both sides of 1 Sept", () => {
-    expect(classifyGradeBand(inferGradeOnDate("F2", "2026-08-01"))).toBe("junior");
-    expect(classifyGradeBand(inferGradeOnDate("F2", "2026-09-01"))).toBe("junior");
-    expect(classifyGradeBand(inferGradeOnDate("F5", "2026-08-01"))).toBe("senior");
-    expect(classifyGradeBand(inferGradeOnDate("F5", "2026-09-01"))).toBe("senior");
-    expect(classifyGradeBand(inferGradeOnDate("F6", "2026-08-01"))).toBe("senior");
-    expect(classifyGradeBand(inferGradeOnDate("F6", "2026-09-01"))).toBe("senior");
+    expect(classifyGradeBand(inferGradeOnDate("F2", "2026-08-01", null, TODAY))).toBe("junior");
+    expect(classifyGradeBand(inferGradeOnDate("F2", "2026-09-01", null, TODAY))).toBe("junior");
+    expect(classifyGradeBand(inferGradeOnDate("F5", "2026-08-01", null, TODAY))).toBe("senior");
+    expect(classifyGradeBand(inferGradeOnDate("F5", "2026-09-01", null, TODAY))).toBe("senior");
+    expect(classifyGradeBand(inferGradeOnDate("F6", "2026-08-01", null, TODAY))).toBe("senior");
+    expect(classifyGradeBand(inferGradeOnDate("F6", "2026-09-01", null, TODAY))).toBe("senior");
   });
 
   it("pays F.3→F.4 student junior in a shared August slot and senior in September", () => {
@@ -55,13 +62,13 @@ describe("tutor monthly grade band after 1 Sept promotion", () => {
         row({
           rowKey: "a",
           studentId: "00001",
-          grade: inferGradeOnDate("F4", "2026-08-15"),
+          grade: inferGradeOnDate("F4", "2026-08-15", null, TODAY),
           dateIso: "2026-08-15",
         }),
         row({
           rowKey: "b",
           studentId: "00002",
-          grade: inferGradeOnDate("F5", "2026-08-15"),
+          grade: inferGradeOnDate("F5", "2026-08-15", null, TODAY),
           dateIso: "2026-08-15",
         }),
       ],
@@ -77,13 +84,13 @@ describe("tutor monthly grade band after 1 Sept promotion", () => {
         row({
           rowKey: "c",
           studentId: "00001",
-          grade: inferGradeOnDate("F4", "2026-09-05"),
+          grade: inferGradeOnDate("F4", "2026-09-05", null, TODAY),
           dateIso: "2026-09-05",
         }),
         row({
           rowKey: "d",
           studentId: "00002",
-          grade: inferGradeOnDate("F5", "2026-09-05"),
+          grade: inferGradeOnDate("F5", "2026-09-05", null, TODAY),
           dateIso: "2026-09-05",
         }),
       ],

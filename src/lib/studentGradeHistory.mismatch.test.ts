@@ -55,6 +55,7 @@ describe("getCurrentStudentGrade", () => {
         studentGrade: "F1",
         historyByAcademicYear: historyEntry("2026-27", "F2", "promoted"),
         asOfDateIso: "2026-09-27",
+        todayOverride: "2026-09-15",
       }),
     ).toBe("F2");
   });
@@ -65,6 +66,7 @@ describe("getCurrentStudentGrade", () => {
         studentGrade: "F3",
         historyByAcademicYear: {},
         asOfDateIso: "2026-09-27",
+        todayOverride: "2026-09-15",
       }),
     ).toBe("F3");
   });

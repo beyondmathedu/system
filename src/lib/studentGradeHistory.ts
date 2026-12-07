@@ -70,6 +70,11 @@ export function getStudentGradeForMonth(params: {
   historyByAcademicYear?: GradeHistoryByAcademicYear | null;
   /** Legacy held-back promotion years (Sept calendar year) for fallback only. */
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
+  /**
+   * Fix "today" (Asia/Hong_Kong) for the Sept-1 rollback so results do not
+   * drift with the real clock. Defaults to the real today.
+   */
+  todayOverride?: string;
 }): string {
   const ay = getAcademicYearForMonth(params.sheetYear, params.sheetMonth);
   const hist = params.historyByAcademicYear?.[ay];
@@ -79,6 +84,7 @@ export function getStudentGradeForMonth(params: {
     params.sheetYear,
     params.sheetMonth,
     params.heldBackYears,
+    params.todayOverride,
   );
 }
 
@@ -88,6 +94,8 @@ export function getStudentGradeForDate(params: {
   dateIso: string;
   historyByAcademicYear?: GradeHistoryByAcademicYear | null;
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
+  /** Fix "today" for the Sept-1 rollback; defaults to the real today. */
+  todayOverride?: string;
 }): string {
   const iso = String(params.dateIso ?? "").trim().slice(0, 10);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -98,6 +106,7 @@ export function getStudentGradeForDate(params: {
     sheetMonth: Number(m[2]),
     historyByAcademicYear: params.historyByAcademicYear,
     heldBackYears: params.heldBackYears,
+    todayOverride: params.todayOverride,
   });
 }
 
@@ -112,12 +121,19 @@ export function getCurrentStudentGrade(params: {
   heldBackYears?: ReadonlySet<number> | readonly number[] | null;
   /** Defaults to today (Asia/Hong_Kong). */
   asOfDateIso?: string;
+  /**
+   * Fix "today" for the Sept-1 rollback. Defaults to the real today.
+   * When omitted, `asOfDateIso` still controls only the query date, never the
+   * rollback baseline — the two are independent by design.
+   */
+  todayOverride?: string;
 }): string {
   return getStudentGradeForDate({
     currentGrade: params.studentGrade,
     dateIso: params.asOfDateIso ?? hkTodayIso(),
     historyByAcademicYear: params.historyByAcademicYear,
     heldBackYears: params.heldBackYears,
+    todayOverride: params.todayOverride,
   });
 }
 
