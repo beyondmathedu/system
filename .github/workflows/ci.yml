@@ -27,3 +27,37 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.ci-placeholder
+
+  # Time-bomb guard: the grade-promotion logic rolls students' forms back/forward
+  # across the 1 Sept academic-year boundary using the real clock. Tests that
+  # hardcode dates therefore break the moment the calendar moves past that
+  # boundary (this happened on 2026-09-01 and was only caught in CI afterwards).
+  #
+  # These dates are the boundaries that historically broke the suite. Running the
+  # whole suite under each fake clock makes any future time bomb fail here, at
+  # PR time, instead of in production later.
+  fake-clock:
+    name: fake clock ${{ matrix.fake_now }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fake_now:
+          - "2026-05-15" # before the 1 Sept promotion
+          - "2026-08-31" # last day before the 1 Sept promotion
+          - "2026-09-01" # the promotion day itself
+          - "2027-09-01" # next year's promotion (the original time bomb)
+          - "2030-12-31" # far future, sanity check
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run test:fakeclock
+        env:
+          FAKE_NOW_ISO: ${{ matrix.fake_now }}
