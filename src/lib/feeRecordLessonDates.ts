@@ -214,9 +214,61 @@ export function normalizeFeeLessonRecords(raw: unknown): YearLessonRecord[] {
     .filter((r) => r.weekday && r.room);
 }
 
+const YEAR_LESSON_STATE_FIELDS = [
+  "attendance",
+  "hiddenDates",
+  "overrides",
+  "rescheduleEntries",
+  "extraEntries",
+] as const;
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v != null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * True when `v` looks like a `{ studentId: state }` map rather than a single
+ * student's state. A real state only ever has the five known field keys, so any
+ * other key means the caller passed one level too high.
+ */
+function looksLikeStudentIdMap(v: Record<string, unknown>): boolean {
+  const keys = Object.keys(v);
+  if (keys.length === 0) return false;
+  return keys.some((k) => !(YEAR_LESSON_STATE_FIELDS as readonly string[]).includes(k));
+}
+
+/**
+ * Normalize a single student's lesson state.
+ *
+ * Accepts `unknown` because it also consumes raw client payloads, but it fails
+ * loudly instead of silently returning an empty state: passing the year-level
+ * `{ studentId: state }` map used to drop every attendance tick and reschedule
+ * entry, which quietly under-counted billable lessons. That mistake is now an
+ * error in dev/test and a console warning in production, so the page keeps
+ * rendering instead of crashing.
+ */
 export function toYearLessonStateFromClient(state: unknown): YearLessonState {
-  const s =
-    state && typeof state === "object" ? (state as Record<string, unknown>) : {};
+  if (!isPlainObject(state)) {
+    return {
+      attendance: {},
+      hiddenDates: {},
+      overrides: {},
+      rescheduleEntries: [],
+      extraEntries: [],
+    };
+  }
+  if (looksLikeStudentIdMap(state)) {
+    const message =
+      `toYearLessonStateFromClient received a { studentId: state } map, not a single student's state. ` +
+      `Use pickLessonYearStateForStudent(yearStateByYear, year, studentId) to drill down first. ` +
+      `Keys: ${Object.keys(state).slice(0, 5).join(", ")}`;
+    if (process.env.NODE_ENV === "production") {
+      console.warn(message);
+    } else {
+      throw new Error(message);
+    }
+  }
+  const s = state;
   return {
     attendance: (s.attendance as Record<string, boolean>) ?? {},
     hiddenDates: (s.hiddenDates as Record<string, boolean>) ?? {},
