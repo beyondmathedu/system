@@ -5,6 +5,7 @@ import {
   collectBillableLessonDatesForMonth,
   countAttendedBillableLessonsInMonth,
   normalizeFeeLessonRecords,
+  pickLessonYearStateForStudent,
 } from "@/lib/feeRecordLessonDates";
 import { type YearLessonState } from "@/lib/yearScheduleCore";
 
@@ -481,6 +482,89 @@ describe("feeRecordLessonDates", () => {
         month1to12: 6,
       }),
     ).toEqual(["1/6", "10/6→11/6", "12/6→2/7", "30/6"]);
+  });
+
+  describe("pickLessonYearStateForStudent", () => {
+    it("drills into { year: { studentId: state } } instead of using the year-level map", () => {
+      const nested = {
+        "2026": {
+          "00255": {
+            attendance: {
+              "regular:rule-sat:2026-06-06": true,
+              "reschedule:rs-1": true,
+            },
+            hiddenDates: {},
+            overrides: {},
+            rescheduleEntries: [
+              { id: "rs-1", fromDate: "2026-06-13", toDate: "2026-05-23", time: "1:30 PM", room: "M前" },
+            ],
+            extraEntries: [],
+          },
+        },
+      };
+
+      const state = pickLessonYearStateForStudent(nested, 2026, "00255");
+      expect(Object.keys(state.attendance)).toHaveLength(2);
+      expect(state.rescheduleEntries).toHaveLength(1);
+
+      // Passing the year-level map (the old bug) loses everything.
+      const wrong = pickLessonYearStateForStudent(nested, 2026, "99999");
+      expect(wrong.attendance).toEqual({});
+      expect(wrong.rescheduleEntries).toEqual([]);
+    });
+
+    it("returns an empty state for a missing year or student", () => {
+      const empty = pickLessonYearStateForStudent(undefined, 2026, "00255");
+      expect(empty).toEqual(emptyState());
+      expect(pickLessonYearStateForStudent({}, 2026, "00255")).toEqual(emptyState());
+      expect(pickLessonYearStateForStudent({ "2026": {} }, 2026, "00255")).toEqual(emptyState());
+    });
+
+    it("makes the arrears-dialog attended count match the main table", () => {
+      const records = normalizeFeeLessonRecords([
+        {
+          id: "rule-sat",
+          effectiveDate: "2026-05-01",
+          weekday: "六",
+          time: "11:30 AM",
+          room: "M前",
+          createdAt: 1,
+        },
+      ]);
+      const studentState = emptyState();
+      studentState.attendance["regular:rule-sat:2026-06-06"] = true;
+      studentState.attendance["regular:rule-sat:2026-06-13"] = true;
+      studentState.rescheduleEntries.push({
+        id: "rs-1",
+        fromDate: "2026-06-20",
+        toDate: "2026-07-04",
+        time: "11:30 AM",
+        room: "M前",
+      });
+      studentState.attendance["reschedule:rs-1"] = true;
+      const nested = { "2026": { s1: studentState } };
+
+      const fixed = pickLessonYearStateForStudent(nested, 2026, "s1");
+      const buggy = pickLessonYearStateForStudent(nested, 2026, "nope");
+
+      // Correct state keeps the attendance ticks; the year-level map loses them all.
+      expect(
+        collectAttendedBillableLessonDatesForMonth({
+          records,
+          state: fixed,
+          year: 2026,
+          month1to12: 6,
+        }),
+      ).toEqual(["6/6", "13/6", "20/6→4/7"]);
+      expect(
+        collectAttendedBillableLessonDatesForMonth({
+          records,
+          state: buggy,
+          year: 2026,
+          month1to12: 6,
+        }),
+      ).toEqual([]);
+    });
   });
 
   it("legacy attendance skips inactive dates during pause", () => {
