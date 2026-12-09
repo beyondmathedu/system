@@ -6,6 +6,7 @@ import {
   countAttendedBillableLessonsInMonth,
   normalizeFeeLessonRecords,
   pickLessonYearStateForStudent,
+  toYearLessonStateFromClient,
 } from "@/lib/feeRecordLessonDates";
 import { type YearLessonState } from "@/lib/yearScheduleCore";
 
@@ -564,6 +565,101 @@ describe("feeRecordLessonDates", () => {
           month1to12: 6,
         }),
       ).toEqual([]);
+    });
+  });
+
+  describe("toYearLessonStateFromClient guard", () => {
+    it("throws on a { studentId: state } map in dev/test instead of silently emptying", () => {
+      const yearLevel = {
+        s1: { attendance: { "regular:r1:2026-06-06": true }, hiddenDates: {}, overrides: {}, rescheduleEntries: [], extraEntries: [] },
+      };
+      expect(() => toYearLessonStateFromClient(yearLevel)).toThrow(
+        /studentId: state[\s\S]*pickLessonYearStateForStudent/,
+      );
+    });
+
+    it("does not throw for a valid single-student state", () => {
+      const state = {
+        attendance: { "regular:r1:2026-06-06": true },
+        hiddenDates: {},
+        overrides: {},
+        rescheduleEntries: [{ id: "rs-1", fromDate: "2026-06-13", toDate: "2026-05-23", time: "", room: "" }],
+        extraEntries: [],
+      };
+      const out = toYearLessonStateFromClient(state);
+      expect(out.attendance).toEqual({ "regular:r1:2026-06-06": true });
+      expect(out.rescheduleEntries).toHaveLength(1);
+    });
+
+    it("returns an empty state for null/undefined/array without throwing", () => {
+      expect(toYearLessonStateFromClient(undefined)).toEqual(emptyState());
+      expect(toYearLessonStateFromClient(null)).toEqual(emptyState());
+      expect(toYearLessonStateFromClient([])).toEqual(emptyState());
+    });
+  });
+
+  /**
+   * Golden test: the main table and the arrears dialog must agree for the same
+   * student/month. They used to source the state from two different places.
+   */
+  describe("main table vs arrears dialog agree", () => {
+    const records = normalizeFeeLessonRecords([
+      { id: "rule-sat", effectiveDate: "2026-05-01", weekday: "六", time: "11:30 AM", room: "M前", createdAt: 1 },
+      { id: "rule-mon", effectiveDate: "2026-05-01", weekday: "一", time: "4:00 PM", room: "B", createdAt: 2 },
+    ]);
+
+    function buildStudentState(): YearLessonState {
+      const state = emptyState();
+      state.attendance["regular:rule-sat:2026-06-06"] = true;
+      state.attendance["regular:rule-sat:2026-06-20"] = true;
+      state.rescheduleEntries.push({
+        id: "rs-june",
+        fromDate: "2026-06-13",
+        toDate: "2026-05-23",
+        time: "11:30 AM",
+        room: "M前",
+      });
+      state.attendance["reschedule:rs-june"] = true;
+      state.extraEntries.push({ id: "ex-1", date: "2026-06-30", time: "4:00 PM", room: "B" });
+      state.attendance["extra:ex-1"] = true;
+      return state;
+    }
+
+    it("matches billable and attended counts across all months of the year", () => {
+      const studentState = buildStudentState();
+      // Main table reads the sheet-year view; the dialog reads the nested map.
+      const sheetYearView = toYearLessonStateFromClient(studentState);
+      const nested = { "2026": { s1: studentState } };
+
+      for (let month = 1; month <= 12; month++) {
+        const common = { records, year: 2026, month1to12: month };
+        const dialogState = pickLessonYearStateForStudent(nested, 2026, "s1");
+
+        expect({
+          month,
+          billable: collectBillableLessonDatesForMonth({ ...common, state: dialogState }),
+          attended: collectAttendedBillableLessonDatesForMonth({ ...common, state: dialogState }),
+        }).toEqual({
+          month,
+          billable: collectBillableLessonDatesForMonth({ ...common, state: sheetYearView }),
+          attended: collectAttendedBillableLessonDatesForMonth({ ...common, state: sheetYearView }),
+        });
+      }
+    });
+
+    it("pins June numbers so a future refactor cannot silently change them", () => {
+      const dialogState = pickLessonYearStateForStudent(
+        { "2026": { s1: buildStudentState() } },
+        2026,
+        "s1",
+      );
+      const june = { records, state: dialogState, year: 2026, month1to12: 6 };
+      expect(collectBillableLessonDatesForMonth(june)).toEqual([
+        "1/6", "6/6", "8/6", "13/6", "15/6", "20/6", "22/6", "27/6", "29/6", "30/6",
+      ]);
+      expect(collectAttendedBillableLessonDatesForMonth(june)).toEqual([
+        "6/6", "13/6→23/5", "20/6", "30/6",
+      ]);
     });
   });
 
