@@ -60,6 +60,7 @@ import {
   countAttendedBillableLessonsInMonth,
   isoYmdToMonthDay,
   normalizeFeeLessonRecords,
+  pickLessonYearStateForStudent,
   toYearLessonStateFromClient,
 } from "@/lib/feeRecordLessonDates";
 import {
@@ -352,7 +353,11 @@ function buildMonthlyArrearsRows(params: {
   }
   for (const { year, month } of feeSheetMonthsUpTo(sheetYear, sheetMonth)) {
     const key = feeSheetMonthKey(year, month);
-    const state = toYearLessonStateFromClient(yearStateByYear[String(year)]);
+    const state = pickLessonYearStateForStudent(
+      yearStateByYear,
+      year,
+      student.id,
+    );
     const paid =
       year === sheetYear && month === sheetMonth
         ? Number(currentRecord.submitted) || 0

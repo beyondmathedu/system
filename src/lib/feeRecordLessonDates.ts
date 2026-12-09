@@ -226,6 +226,23 @@ export function toYearLessonStateFromClient(state: unknown): YearLessonState {
   };
 }
 
+/**
+ * Pick one student's lesson state out of the nested `{ year: { studentId: state } }`
+ * map used by the fee record page, then normalize it.
+ *
+ * The map is two levels deep. Passing the year-level map (one level too high)
+ * straight into {@link toYearLessonStateFromClient} silently drops every
+ * attendance tick and reschedule entry, which under-counts billable lessons in
+ * the arrears dialog. Keep this drill-down in one place so that cannot regress.
+ */
+export function pickLessonYearStateForStudent(
+  yearStateByYear: Record<string, Record<string, unknown> | undefined> | null | undefined,
+  year: number,
+  studentId: string,
+): YearLessonState {
+  return toYearLessonStateFromClient(yearStateByYear?.[String(year)]?.[studentId]);
+}
+
 /** One entry per billable lesson slot (same calendar day may appear twice). */
 export function collectBillableLessonDatesForMonth(params: {
   records: YearLessonRecord[];
