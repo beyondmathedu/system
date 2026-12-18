@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PRIMARY_GRADIENT } from "@/lib/appTheme";
 import type { AppTopNavViewer } from "@/lib/appTopNavViewer";
 import { FALLBACK_ROOM_NAV_LINKS, type RoomNavItem } from "@/lib/roomConstants";
@@ -50,6 +50,9 @@ export default function AppTopNavContent({
     normalizeStudentId(String(viewer?.studentId ?? "")) || null,
   );
   const [loggingOut, setLoggingOut] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileRoomsOpen, setMobileRoomsOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
   const pathname = usePathname();
   const isAdminNav = viewerRole === "admin";
   const isTutorRole = viewerRole === "tutor";
@@ -171,9 +174,40 @@ export default function AppTopNavContent({
     return pathname === path || pathname.startsWith(`${path}/`);
   }
 
+  const mobileItem =
+    "flex w-full items-center justify-between rounded-md px-3 py-3 text-left text-sm font-medium text-white transition active:font-semibold";
+  const mobileIdle = "bg-white/10 active:bg-white/30";
+
+  // Close the mobile menu on route change.
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  // Close on outside tap or Escape.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   return (
     <div className="contents">
       <nav
+        ref={navRef}
         className="fixed inset-x-0 top-0 z-[60] m-0"
         style={{ backgroundImage: PRIMARY_GRADIENT }}
         suppressHydrationWarning
@@ -209,7 +243,7 @@ export default function AppTopNavContent({
                 <span className="truncate text-sm font-bold leading-tight sm:hidden">Beyond Math</span>
               </div>
               <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-visible sm:gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 overflow-visible sm:gap-x-2">
+                <div className="hidden min-w-0 flex-1 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 overflow-visible sm:flex sm:gap-x-2">
                 {isAdminNav ? (
                   <>
                     <Link
@@ -303,14 +337,158 @@ export default function AppTopNavContent({
                   type="button"
                   onClick={() => void onLogOut()}
                   disabled={loggingOut}
-                  className={`${base} ${idle} shrink-0 border border-white/35 bg-white/15 font-semibold disabled:cursor-not-allowed disabled:opacity-60`}
+                  className={`${base} ${idle} hidden shrink-0 border border-white/35 bg-white/15 font-semibold disabled:cursor-not-allowed disabled:opacity-60 sm:inline-block`}
                   aria-label="Log out"
+                >
+                  {loggingOut ? "…" : "Log Out"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen((v) => !v)}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xl leading-none text-white transition active:bg-white/30 sm:hidden"
+                  aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls="mobile-nav-menu"
+                >
+                  {mobileMenuOpen ? "✕" : "☰"}
+                </button>
+              </div>
+            </div>
+          </div>
+          {mobileMenuOpen ? (
+            <div
+              id="mobile-nav-menu"
+              className="border-t border-white/20 px-3 pb-3 pt-2 sm:hidden"
+            >
+              <div className="flex flex-col gap-1.5">
+                {isAdminNav ? (
+                  <>
+                    <Link
+                      href="/daily-time-table"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isActive("daily-timetable") ? active : mobileIdle}`}
+                    >
+                      Daily Timetable
+                    </Link>
+                    <Link
+                      href="/regular-class-timetable"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isActive("regular-timetable") ? active : mobileIdle}`}
+                    >
+                      Regular Timetable
+                    </Link>
+                    <Link
+                      href="/students"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isActive("students") ? active : mobileIdle}`}
+                    >
+                      Student Info
+                    </Link>
+                    <Link
+                      href="/students-lesson-time-fee-record"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isMatch("/students-lesson-time-fee-record") ? active : mobileIdle}`}
+                    >
+                      Student Lesson Time & Fee Records
+                    </Link>
+                    <div className="rounded-md bg-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setMobileRoomsOpen((v) => !v)}
+                        className={`${mobileItem} ${isActive("room") ? active : ""}`}
+                        aria-expanded={mobileRoomsOpen}
+                        aria-controls="mobile-rooms-list"
+                      >
+                        <span>Rooms</span>
+                        <span
+                          className={`text-xs opacity-80 transition-transform ${mobileRoomsOpen ? "rotate-180" : ""}`}
+                          aria-hidden
+                        >
+                          ▼
+                        </span>
+                      </button>
+                      {mobileRoomsOpen ? (
+                        <div
+                          id="mobile-rooms-list"
+                          className="flex flex-col border-t border-white/15 px-2 pb-2"
+                        >
+                          <Link
+                            href="/rooms"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="rounded-md px-3 py-2.5 text-sm font-semibold text-white/95 active:bg-white/25"
+                          >
+                            全部房間總覽
+                          </Link>
+                          {roomLinks.map((item) => (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMobileMenuOpen(false)}
+                              className={`rounded-md px-3 py-2.5 text-sm text-white/95 ${
+                                isRoomNavActive(item) ? "bg-white/25 font-semibold" : "active:bg-white/25"
+                              }`}
+                            >
+                              {item.label}
+                            </Link>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    <Link
+                      href="/teacher"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isActive("reports") ? active : mobileIdle}`}
+                    >
+                      Tutors
+                    </Link>
+                    <Link
+                      href="/tutor-monthly-lesson-record"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isMatch("/tutor-monthly-lesson-record") ? active : mobileIdle}`}
+                    >
+                      Tutor Monthly Record
+                    </Link>
+                  </>
+                ) : showTutorMenu ? (
+                  <>
+                    <Link
+                      href="/daily-time-table"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`${mobileItem} ${isActive("daily-timetable") ? active : mobileIdle}`}
+                    >
+                      Daily Timetable
+                    </Link>
+                    {roomLinks.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={roomNavHref(item)}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`${mobileItem} ${isRoomNavActive(item) ? active : mobileIdle}`}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </>
+                ) : isStudentRole && studentPortalId ? (
+                  <Link
+                    href={studentPortalHomePath(studentPortalId)}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`${mobileItem} ${isActive("students") ? active : mobileIdle}`}
+                  >
+                    Lesson Record
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void onLogOut()}
+                  disabled={loggingOut}
+                  className={`${mobileItem} border border-white/35 bg-white/15 font-semibold disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   {loggingOut ? "…" : "Log Out"}
                 </button>
               </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </nav>
       <div className="min-h-[52px] sm:min-h-[56px]" />

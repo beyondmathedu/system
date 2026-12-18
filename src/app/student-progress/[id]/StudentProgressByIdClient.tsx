@@ -623,6 +623,10 @@ export default function StudentProgressByIdClient({
   const [mockSetDraft, setMockSetDraft] = useState<string[]>([]);
   const [mockSetSaveError, setMockSetSaveError] = useState("");
   const [mockSetSaving, setMockSetSaving] = useState(false);
+  // Mobile-only accordion state: which sheet row cards are expanded.
+  const [expandedMobileRows, setExpandedMobileRows] = useState<Record<string, boolean>>({});
+  const toggleMobileRow = (key: string) =>
+    setExpandedMobileRows((prev) => ({ ...prev, [key]: !prev[key] }));
   const gradeLevel = parseGradeLevel(studentSummary.grade);
   const puVisibleRowCount = Math.max(puRowFloor, visiblePuEntryCount(progressSelections));
   const activeProgressSheet =
@@ -1179,6 +1183,337 @@ export default function StudentProgressByIdClient({
                       textbookOptionsForProgressSheet(sheet.name, studentSummary),
                     );
                     const cutOffDisplay = isCutOffSheet ? buildCutOffDisplayModel(activeSheet) : null;
+                    // Shared cell renderer used by both the desktop table and the mobile accordion.
+                    let mobileRowIndex = 0;
+                    let mobileRow: string[] = [];
+                    function renderTextbookContent(col: Extract<ProgressSheetColumn, { kind: "textbookCombined" }>) {
+                      const row = mobileRow;
+                      const isF6TopicsSheet = isF6ByTopicsStyleSheet(sheet.name);
+                      const en = row[col.colIndexEn] || "";
+                      const zh = row[col.colIndexZh] || "";
+                      const useChinese = studentSummary.mathLanguage === "Chinese";
+                      const textbookText = useChinese ? zh : en;
+                      return (
+                        <span className={`block ${isF6TopicsSheet ? "leading-4" : "leading-5"}`}>
+                          {textbookText || " "}
+                        </span>
+                      );
+                    }
+                    function textbookCellClassFor() {
+                      const row = mobileRow;
+                      const isF6TopicsSheet = isF6ByTopicsStyleSheet(sheet.name);
+                      const f6TopicKey = isF6TopicsSheet ? getF6TopicColorKey(row, columns) : null;
+                      return f6TopicKey
+                        ? getF6TextbookCellClass(f6TopicKey)
+                        : `${getProgressLevelStickyBgClass(row[0] || "")} ${getProgressLevelCellClass(row[0] || "")}`;
+                    }
+                    function renderCellContent(col: Exclude<ProgressSheetColumn, { kind: "textbookCombined" }>) {
+                      const row = mobileRow;
+                      const rowIndex = mobileRowIndex;
+                      const isF6TopicsSheet = isF6ByTopicsStyleSheet(sheet.name);
+                      const colIndex = col.colIndex;
+                      const headerName = normalizeHeaderName(col.header || "");
+                      const isF6Col0 = isF6TopicsSheet && colIndex === 0;
+                      const f6Col0Info = isF6TopicsSheet
+                        ? getF6Col0Label(rowIndex, row, activeSheet.rows, columns)
+                        : null;
+                      const selectionKey = buildSelectionCellKey(sheet.name, rowIndex, colIndex);
+                      if (isF6Col0 && f6Col0Info) {
+                        if (f6Col0Info.secondary) {
+                          return (
+                            <>
+                              <span className="block font-semibold leading-5">{f6Col0Info.primary}</span>
+                              <span className="block leading-5">{f6Col0Info.secondary}</span>
+                            </>
+                          );
+                        }
+                        return f6Col0Info.primary;
+                      }
+                      if (headerName === "%") {
+                        const percentage = computeRowPercent(
+                          sheet.name,
+                          row,
+                          rowIndex,
+                          columns,
+                          progressSelections,
+                        );
+                        const display = Number.isFinite(percentage) ? percentage.toFixed(1) : "0.0";
+                        return (
+                          <input
+                            type="text"
+                            value={display}
+                            readOnly
+                            className={`w-[120px] min-w-[90px] rounded-md border px-2 py-1 text-sm font-semibold ${getPercentInputClass()}`}
+                          />
+                        );
+                      }
+                      if (headerName.startsWith("grade")) {
+                        const percent = computeRowPercent(
+                          sheet.name,
+                          row,
+                          rowIndex,
+                          columns,
+                          progressSelections,
+                        );
+                        let grade = "-";
+                        if (headerName === "grade(case 1)") {
+                          grade = lookupGradeFromThresholdList(percent, MOCK_GRADE_CASE1_THRESHOLDS);
+                        } else if (headerName === "grade(case 2)") {
+                          grade = lookupGradeFromThresholdList(percent, MOCK_GRADE_CASE2_THRESHOLDS);
+                        } else {
+                          const yearCol = findNormalColumn(columns, ["year", "dse"]);
+                          const yearRaw =
+                            yearCol && yearCol.kind === "normal"
+                              ? String(row[yearCol.colIndex] ?? "")
+                              : "";
+                          const year = parseYear(yearRaw);
+                          grade = lookupGradeByThresholds(year, percent, yearGradeThresholds);
+                        }
+                        return (
+                          <input
+                            type="text"
+                            value={grade}
+                            readOnly
+                            className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
+                          />
+                        );
+                      }
+                      if (headerName === "paper 1") {
+                        if (sheet.name === F6_SCHOOL_MOCK_SHEET) {
+                          const sumMockPart = (part: "a1" | "a2" | "b") => {
+                            const partCol = findNormalColumn(columns, [part]);
+                            if (!partCol || partCol.kind !== "normal") return 0;
+                            const key = buildSelectionCellKey(sheet.name, rowIndex, partCol.colIndex);
+                            return parseIntegerOrZero(
+                              String(progressSelections[key] ?? row[partCol.colIndex] ?? ""),
+                            );
+                          };
+                          const total = sumMockPart("a1") + sumMockPart("a2") + sumMockPart("b");
+                          return (
+                            <input
+                              type="number"
+                              value={String(total)}
+                              readOnly
+                              className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
+                            />
+                          );
+                        }
+                        const paper1MarksCols = columns.filter(
+                          (c) =>
+                            c.kind === "normal" &&
+                            c.colIndex < colIndex &&
+                            normalizeHeaderName(c.header || "") === "marks",
+                        );
+                        if (paper1MarksCols.length > 0) {
+                          const total = paper1MarksCols.reduce((sum, c) => {
+                            if (c.kind !== "normal") return sum;
+                            const leftKey = buildSelectionCellKey(sheet.name, rowIndex, c.colIndex);
+                            const leftRaw = progressSelections[leftKey] ?? row[c.colIndex] ?? "";
+                            return sum + parseIntegerOrZero(String(leftRaw));
+                          }, 0);
+                          return (
+                            <input
+                              type="number"
+                              value={String(total)}
+                              readOnly
+                              className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
+                            />
+                          );
+                        }
+                        const stored = progressSelections[selectionKey];
+                        const rawValue = stored ?? row[colIndex] ?? "";
+                        const value = typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
+                        return (
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            step={1}
+                            min={0}
+                            value={value}
+                            onChange={(e) => {
+                              const nextRaw = e.target.value;
+                              const cleaned = nextRaw.replace(/[^\d]/g, "");
+                              setProgressSelections((prev) => {
+                                if (!cleaned) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: cleaned };
+                              });
+                            }}
+                            className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                          />
+                        );
+                      }
+                      if (headerName === "marks") {
+                        const stored = progressSelections[selectionKey];
+                        const rawValue = stored ?? row[colIndex] ?? "";
+                        const value = typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
+                        return (
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            step={1}
+                            min={0}
+                            value={value}
+                            onChange={(e) => {
+                              const nextRaw = e.target.value;
+                              const cleaned = nextRaw.replace(/[^\d]/g, "");
+                              setProgressSelections((prev) => {
+                                if (!cleaned) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: cleaned };
+                              });
+                            }}
+                            className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                          />
+                        );
+                      }
+                      if (headerName === "date") {
+                        const dateValue = normalizeDateForInput(
+                          progressSelections[selectionKey] ?? row[colIndex] ?? "",
+                        );
+                        return (
+                          <input
+                            type="date"
+                            value={dateValue}
+                            onChange={(e) => {
+                              const nextValue = e.target.value;
+                              setProgressSelections((prev) => {
+                                if (!nextValue) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: nextValue };
+                              });
+                            }}
+                            className="min-w-[145px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                          />
+                        );
+                      }
+                      if (headerName === "remarks") {
+                        const value = progressSelections[selectionKey] ?? row[colIndex] ?? "";
+                        return (
+                          <textarea
+                            value={value}
+                            onChange={(e) => {
+                              const nextValue = e.target.value;
+                              setProgressSelections((prev) => {
+                                if (!nextValue.trim()) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: nextValue };
+                              });
+                            }}
+                            rows={2}
+                            className="min-h-[2rem] w-[200px] min-w-[160px] resize-y rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                          />
+                        );
+                      }
+                      if (
+                        sheet.name === F6_SCHOOL_MOCK_SHEET &&
+                        (headerName === "set" || headerName === "year")
+                      ) {
+                        const options = headerName === "year" ? mockYearOptions : mockSetOptions;
+                        const selected = String(progressSelections[selectionKey] ?? row[colIndex] ?? "").trim();
+                        const known = options.includes(selected);
+                        return (
+                          <select
+                            value={selected}
+                            onChange={(e) => {
+                              const nextValue = e.target.value;
+                              setProgressSelections((prev) => {
+                                if (!nextValue) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: nextValue };
+                              });
+                            }}
+                            className={
+                              headerName === "year"
+                                ? "min-w-[110px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                                : "max-w-[420px] min-w-[220px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                            }
+                          >
+                            <option value="">—</option>
+                            {selected && !known ? (
+                              <option value={selected}>{selected}</option>
+                            ) : null}
+                            {options.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        );
+                      }
+                      // 學校mock卷: A1 / A2 / B / Paper 2 = integer marks (Paper 1 handled above as A1+A2+B).
+                      if (
+                        sheet.name === F6_SCHOOL_MOCK_SHEET &&
+                        (headerName === "a1" || headerName === "a2" || headerName === "b" || headerName === "paper 2")
+                      ) {
+                        const stored = progressSelections[selectionKey];
+                        const rawValue = stored ?? row[colIndex] ?? "";
+                        const value =
+                          typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
+                        return (
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            step={1}
+                            min={0}
+                            value={value === "0" && !stored ? "" : value}
+                            onChange={(e) => {
+                              const cleaned = e.target.value.replace(/[^\d]/g, "");
+                              setProgressSelections((prev) => {
+                                if (!cleaned) {
+                                  const next = { ...prev };
+                                  delete next[selectionKey];
+                                  return next;
+                                }
+                                return { ...prev, [selectionKey]: cleaned };
+                              });
+                            }}
+                            className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                          />
+                        );
+                      }
+                      if (!SELECTABLE_HEADERS.has(headerName)) return row[colIndex] || " ";
+                      const selected = progressSelections[selectionKey] ?? "";
+                      return (
+                        <select
+                          value={selected}
+                          onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setProgressSelections((prev) => {
+                              if (!nextValue) {
+                                const next = { ...prev };
+                                delete next[selectionKey];
+                                return next;
+                              }
+                              return { ...prev, [selectionKey]: nextValue };
+                            });
+                          }}
+                          className={`min-w-[120px] rounded-md border px-2 py-1 text-sm font-semibold ${getProgressLevelSelectClass(selected)}`}
+                        >
+                          <option value="">—</option>
+                          {PROGRESS_LEVEL_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    }
                     if (isPuSheet) {
                       const puInputClass = canEditPu
                         ? "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
@@ -1324,7 +1659,8 @@ export default function StudentProgressByIdClient({
                             ) : null}
                           </div>
                         ) : (
-                        <table className="min-w-full text-sm">
+                        <>
+                        <table className="hidden min-w-full text-sm sm:table">
                       <thead className="sticky top-0 z-20 bg-slate-100">
                         <tr>
                           {columns.map((col) => {
@@ -1387,6 +1723,8 @@ export default function StudentProgressByIdClient({
                       </thead>
                       <tbody>
                         {activeSheet.rows.map((row, rowIndex) => {
+                          mobileRow = row;
+                          mobileRowIndex = rowIndex;
                           if (isLegendDataRow(row)) return null;
                           const textbookCol = columns.find((col) => col.kind === "textbookCombined");
                           if (textbookCol && textbookCol.kind === "textbookCombined") {
@@ -1409,29 +1747,17 @@ export default function StudentProgressByIdClient({
                             >
                               {columns.map((col) => {
                                   if (col.kind === "textbookCombined") {
-                                    const en = row[col.colIndexEn] || "";
-                                    const zh = row[col.colIndexZh] || "";
-                                    const useChinese = studentSummary.mathLanguage === "Chinese";
-                                    const textbookText = useChinese ? zh : en;
-                                    const f6TopicKey = isF6TopicsSheet ? getF6TopicColorKey(row, columns) : null;
-                                    const textbookCellClass = f6TopicKey
-                                      ? getF6TextbookCellClass(f6TopicKey)
-                                      : `${getProgressLevelStickyBgClass(rowLevelValue)} ${getProgressLevelCellClass(rowLevelValue)}`;
                                     return (
                                       <td
                                         key={`${sheet.name}-row-${rowIndex}-textbook-${col.colIndexEn}`}
-                                        className={`sticky left-0 z-10 min-w-[270px] whitespace-normal shadow-[inset_-1px_0_0_rgba(241,245,249,1)] ${rowPad} ${textbookCellClass}`}
+                                        className={`whitespace-normal ${rowPad} ${textbookCellClassFor()}`}
                                       >
-                                        <span className={`block ${isF6TopicsSheet ? "leading-4" : "leading-5"}`}>
-                                          {textbookText || " "}
-                                        </span>
+                                        {renderTextbookContent(col)}
                                       </td>
                                     );
                                   }
-
-                                  const headerName = normalizeHeaderName(col.header || "");
-                                  const isRemarks = headerName === "remarks";
                                   const colIndex = col.colIndex;
+                                  const headerName = normalizeHeaderName(col.header || "");
                                   const isF6Col0 = isF6TopicsSheet && colIndex === 0;
                                   const frozenCol0 = isF6ByYearsFrozenCol0(sheet.name, colIndex);
                                   const frozenDse = isF6ByYearsFrozenDse(sheet.name, headerName);
@@ -1442,7 +1768,7 @@ export default function StudentProgressByIdClient({
                                   return (
                                     <td
                                       key={`${sheet.name}-row-${rowIndex}-col-${colIndex}`}
-                                      className={`${isRemarks ? "whitespace-normal" : "whitespace-nowrap"} ${rowPad} ${col0CellClass} ${
+                                      className={`${headerName === "remarks" ? "whitespace-normal" : "whitespace-nowrap"} ${rowPad} ${col0CellClass} ${
                                         frozenCol0
                                           ? `sticky left-0 z-10 ${F6_YEARS_FROZEN_COL0_CLASS} shadow-[inset_-1px_0_0_rgba(241,245,249,1)] ${getProgressLevelStickyBgClass(
                                               rowLevelValue,
@@ -1454,304 +1780,7 @@ export default function StudentProgressByIdClient({
                                             : ""
                                       }`}
                                     >
-                                      {(() => {
-                                        const selectionKey = buildSelectionCellKey(sheet.name, rowIndex, colIndex);
-                                        if (isF6Col0 && f6Col0Info) {
-                                          if (f6Col0Info.secondary) {
-                                            return (
-                                              <>
-                                                <span className="block font-semibold leading-5">{f6Col0Info.primary}</span>
-                                                <span className="block leading-5">{f6Col0Info.secondary}</span>
-                                              </>
-                                            );
-                                          }
-                                          return f6Col0Info.primary;
-                                        }
-                                        if (headerName === "%") {
-                                          const percentage = computeRowPercent(
-                                            sheet.name,
-                                            row,
-                                            rowIndex,
-                                            columns,
-                                            progressSelections,
-                                          );
-                                          const display = Number.isFinite(percentage) ? percentage.toFixed(1) : "0.0";
-                                          return (
-                                            <input
-                                              type="text"
-                                              value={display}
-                                              readOnly
-                                              className={`w-[120px] min-w-[90px] rounded-md border px-2 py-1 text-sm font-semibold ${getPercentInputClass()}`}
-                                            />
-                                          );
-                                        }
-                                        if (headerName.startsWith("grade")) {
-                                          const percent = computeRowPercent(
-                                            sheet.name,
-                                            row,
-                                            rowIndex,
-                                            columns,
-                                            progressSelections,
-                                          );
-                                          let grade = "-";
-                                          if (headerName === "grade(case 1)") {
-                                            grade = lookupGradeFromThresholdList(percent, MOCK_GRADE_CASE1_THRESHOLDS);
-                                          } else if (headerName === "grade(case 2)") {
-                                            grade = lookupGradeFromThresholdList(percent, MOCK_GRADE_CASE2_THRESHOLDS);
-                                          } else {
-                                            const yearCol = findNormalColumn(columns, ["year", "dse"]);
-                                            const yearRaw =
-                                              yearCol && yearCol.kind === "normal"
-                                                ? String(row[yearCol.colIndex] ?? "")
-                                                : "";
-                                            const year = parseYear(yearRaw);
-                                            grade = lookupGradeByThresholds(year, percent, yearGradeThresholds);
-                                          }
-                                          return (
-                                            <input
-                                              type="text"
-                                              value={grade}
-                                              readOnly
-                                              className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
-                                            />
-                                          );
-                                        }
-                                        if (headerName === "paper 1") {
-                                          if (sheet.name === F6_SCHOOL_MOCK_SHEET) {
-                                            const sumMockPart = (part: "a1" | "a2" | "b") => {
-                                              const partCol = findNormalColumn(columns, [part]);
-                                              if (!partCol || partCol.kind !== "normal") return 0;
-                                              const key = buildSelectionCellKey(sheet.name, rowIndex, partCol.colIndex);
-                                              return parseIntegerOrZero(
-                                                String(progressSelections[key] ?? row[partCol.colIndex] ?? ""),
-                                              );
-                                            };
-                                            const total = sumMockPart("a1") + sumMockPart("a2") + sumMockPart("b");
-                                            return (
-                                              <input
-                                                type="number"
-                                                value={String(total)}
-                                                readOnly
-                                                className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
-                                              />
-                                            );
-                                          }
-                                          const paper1MarksCols = columns.filter(
-                                            (c) =>
-                                              c.kind === "normal" &&
-                                              c.colIndex < colIndex &&
-                                              normalizeHeaderName(c.header || "") === "marks",
-                                          );
-                                          if (paper1MarksCols.length > 0) {
-                                            const total = paper1MarksCols.reduce((sum, c) => {
-                                              if (c.kind !== "normal") return sum;
-                                              const leftKey = buildSelectionCellKey(sheet.name, rowIndex, c.colIndex);
-                                              const leftRaw = progressSelections[leftKey] ?? row[c.colIndex] ?? "";
-                                              return sum + parseIntegerOrZero(String(leftRaw));
-                                            }, 0);
-                                            return (
-                                              <input
-                                                type="number"
-                                                value={String(total)}
-                                                readOnly
-                                                className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
-                                              />
-                                            );
-                                          }
-                                          const stored = progressSelections[selectionKey];
-                                          const rawValue = stored ?? row[colIndex] ?? "";
-                                          const value = typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
-                                          return (
-                                            <input
-                                              type="number"
-                                              inputMode="numeric"
-                                              step={1}
-                                              min={0}
-                                              value={value}
-                                              onChange={(e) => {
-                                                const nextRaw = e.target.value;
-                                                const cleaned = nextRaw.replace(/[^\d]/g, "");
-                                                setProgressSelections((prev) => {
-                                                  if (!cleaned) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: cleaned };
-                                                });
-                                              }}
-                                              className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                            />
-                                          );
-                                        }
-                                        if (headerName === "marks") {
-                                          const stored = progressSelections[selectionKey];
-                                          const rawValue = stored ?? row[colIndex] ?? "";
-                                          const value = typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
-                                          return (
-                                            <input
-                                              type="number"
-                                              inputMode="numeric"
-                                              step={1}
-                                              min={0}
-                                              value={value}
-                                              onChange={(e) => {
-                                                const nextRaw = e.target.value;
-                                                const cleaned = nextRaw.replace(/[^\d]/g, "");
-                                                setProgressSelections((prev) => {
-                                                  if (!cleaned) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: cleaned };
-                                                });
-                                              }}
-                                              className="w-[120px] min-w-[90px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                            />
-                                          );
-                                        }
-                                        if (headerName === "date") {
-                                          const dateValue = normalizeDateForInput(
-                                            progressSelections[selectionKey] ?? row[colIndex] ?? "",
-                                          );
-                                          return (
-                                            <input
-                                              type="date"
-                                              value={dateValue}
-                                              onChange={(e) => {
-                                                const nextValue = e.target.value;
-                                                setProgressSelections((prev) => {
-                                                  if (!nextValue) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: nextValue };
-                                                });
-                                              }}
-                                              className="min-w-[145px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                            />
-                                          );
-                                        }
-                                        if (headerName === "remarks") {
-                                          const value = progressSelections[selectionKey] ?? row[colIndex] ?? "";
-                                          return (
-                                            <textarea
-                                              value={value}
-                                              onChange={(e) => {
-                                                const nextValue = e.target.value;
-                                                setProgressSelections((prev) => {
-                                                  if (!nextValue.trim()) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: nextValue };
-                                                });
-                                              }}
-                                              rows={2}
-                                              className="min-h-[2rem] w-[200px] min-w-[160px] resize-y rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                            />
-                                          );
-                                        }
-                                        if (
-                                          sheet.name === F6_SCHOOL_MOCK_SHEET &&
-                                          (headerName === "set" || headerName === "year")
-                                        ) {
-                                          const options = headerName === "year" ? mockYearOptions : mockSetOptions;
-                                          const selected = String(progressSelections[selectionKey] ?? row[colIndex] ?? "").trim();
-                                          const known = options.includes(selected);
-                                          return (
-                                            <select
-                                              value={selected}
-                                              onChange={(e) => {
-                                                const nextValue = e.target.value;
-                                                setProgressSelections((prev) => {
-                                                  if (!nextValue) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: nextValue };
-                                                });
-                                              }}
-                                              className={
-                                                headerName === "year"
-                                                  ? "min-w-[110px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                                  : "max-w-[420px] min-w-[220px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                              }
-                                            >
-                                              <option value="">—</option>
-                                              {selected && !known ? (
-                                                <option value={selected}>{selected}</option>
-                                              ) : null}
-                                              {options.map((option) => (
-                                                <option key={option} value={option}>
-                                                  {option}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          );
-                                        }
-                                        // 學校mock卷: A1 / A2 / B / Paper 2 = integer marks (Paper 1 handled above as A1+A2+B).
-                                        if (
-                                          sheet.name === F6_SCHOOL_MOCK_SHEET &&
-                                          (headerName === "a1" || headerName === "a2" || headerName === "b" || headerName === "paper 2")
-                                        ) {
-                                          const stored = progressSelections[selectionKey];
-                                          const rawValue = stored ?? row[colIndex] ?? "";
-                                          const value =
-                                            typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
-                                          return (
-                                            <input
-                                              type="number"
-                                              inputMode="numeric"
-                                              step={1}
-                                              min={0}
-                                              value={value === "0" && !stored ? "" : value}
-                                              onChange={(e) => {
-                                                const cleaned = e.target.value.replace(/[^\d]/g, "");
-                                                setProgressSelections((prev) => {
-                                                  if (!cleaned) {
-                                                    const next = { ...prev };
-                                                    delete next[selectionKey];
-                                                    return next;
-                                                  }
-                                                  return { ...prev, [selectionKey]: cleaned };
-                                                });
-                                              }}
-                                              className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
-                                            />
-                                          );
-                                        }
-                                        if (!SELECTABLE_HEADERS.has(headerName)) return row[colIndex] || " ";
-                                        const selected = progressSelections[selectionKey] ?? "";
-                                        return (
-                                          <select
-                                            value={selected}
-                                            onChange={(e) => {
-                                              const nextValue = e.target.value;
-                                              setProgressSelections((prev) => {
-                                                if (!nextValue) {
-                                                  const next = { ...prev };
-                                                  delete next[selectionKey];
-                                                  return next;
-                                                }
-                                                return { ...prev, [selectionKey]: nextValue };
-                                              });
-                                            }}
-                                            className={`min-w-[120px] rounded-md border px-2 py-1 text-sm font-semibold ${getProgressLevelSelectClass(selected)}`}
-                                          >
-                                            <option value="">—</option>
-                                            {PROGRESS_LEVEL_OPTIONS.map((option) => (
-                                              <option key={option} value={option}>
-                                                {option}
-                                              </option>
-                                            ))}
-                                          </select>
-                                        );
-                                      })()}
+                                      {renderCellContent(col)}
                                     </td>
                                   );
                                 })}
@@ -1760,6 +1789,125 @@ export default function StudentProgressByIdClient({
                         })}
                       </tbody>
                     </table>
+                        <div className="flex flex-col gap-2 p-3 sm:hidden">
+                          {(() => {
+                            const gradeLabel = formatGradeDisplay(studentSummary.grade);
+                            const tbCol = columns.find((col) => col.kind === "textbookCombined");
+                            const publisherLabel =
+                              tbCol && tbCol.kind === "textbookCombined" ? tbCol.displayLabel : "";
+                            if (!gradeLabel && !publisherLabel) return null;
+                            return (
+                              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+                                {gradeLabel ? (
+                                  <span className="rounded bg-[#1d76c2] px-2 py-0.5 text-xs font-bold text-white">
+                                    {gradeLabel}
+                                  </span>
+                                ) : null}
+                                {publisherLabel ? (
+                                  <span className="text-xs font-semibold text-slate-600">{publisherLabel}</span>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
+                          {activeSheet.rows.map((row, rowIndex) => {
+                            mobileRow = row;
+                            mobileRowIndex = rowIndex;
+                            const textbookCol = columns.find((col) => col.kind === "textbookCombined");
+                            if (textbookCol && textbookCol.kind === "textbookCombined") {
+                              const chapterEn = String(row[textbookCol.colIndexEn] ?? "").trim();
+                              const chapterZh = String(row[textbookCol.colIndexZh] ?? "").trim();
+                              if (!chapterEn && !chapterZh) return null;
+                            }
+                            const rowLevelValue = row[0] || "";
+                            const levelKey = getProgressLevelKey(rowLevelValue);
+                            const cardKey = `${sheet.name}-card-${rowIndex}`;
+                            const isOpen = Boolean(expandedMobileRows[cardKey]);
+                            const textbookText = textbookCol && textbookCol.kind === "textbookCombined"
+                              ? (studentSummary.mathLanguage === "Chinese"
+                                  ? row[textbookCol.colIndexZh] || ""
+                                  : row[textbookCol.colIndexEn] || "")
+                              : "";
+                            const summaryLabel = String(textbookText || row[0] || "").trim() || "（未命名課題）";
+                            const basicConceptCol = columns.find(
+                              (col) => col.kind === "normal" && normalizeHeaderName(col.header || "") === "basic concept",
+                            );
+                            const basicConceptValue = basicConceptCol && basicConceptCol.kind === "normal"
+                              ? String(
+                                  progressSelections[
+                                    buildSelectionCellKey(sheet.name, rowIndex, basicConceptCol.colIndex)
+                                  ] ??
+                                    row[basicConceptCol.colIndex] ??
+                                    "",
+                                ).trim()
+                              : "";
+                            const levelLabel = basicConceptValue;
+                            const levelKeyForLabel = getProgressLevelKey(basicConceptValue);
+                            const detailCols = columns.filter((col) => {
+                              if (col.kind === "textbookCombined") return true;
+                              const hn = normalizeHeaderName(col.header || "");
+                              if (hn === "date") return false;
+                              if (hn === "exam date") return false;
+                              return true;
+                            });
+                            return (
+                              <div
+                                key={cardKey}
+                                className={`overflow-hidden rounded-lg border border-slate-200 ${
+                                  levelKey ? getProgressLevelRowClass(rowLevelValue) : "bg-white"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => toggleMobileRow(cardKey)}
+                                  className="flex w-full items-center gap-3 px-3 py-3 text-left"
+                                  aria-expanded={isOpen}
+                                >
+                                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
+                                    {summaryLabel}
+                                  </span>
+                                  {levelLabel ? (
+                                    <span
+                                      className={`shrink-0 text-sm font-semibold ${
+                                        levelKeyForLabel ? getProgressLevelCellClass(levelLabel) : "text-slate-600"
+                                      }`}
+                                    >
+                                      {levelLabel}
+                                    </span>
+                                  ) : null}
+                                  <span
+                                    className={`shrink-0 text-xs text-[#1d76c2] transition-transform ${isOpen ? "rotate-180" : ""}`}
+                                    aria-hidden
+                                  >
+                                    ▼
+                                  </span>
+                                </button>
+                                {isOpen ? (
+                                  <div className="space-y-2 border-t border-slate-200/70 bg-white/70 px-3 py-3">
+                                    {detailCols.map((col) => {
+                                      const label = col.kind === "textbookCombined"
+                                        ? col.displayLabel
+                                        : String(col.header || "").trim() || `Column ${col.colIndex + 1}`;
+                                      return (
+                                        <div
+                                          key={col.kind === "textbookCombined" ? `tb-${col.colIndexEn}` : `c-${col.colIndex}`}
+                                          className="flex flex-col gap-1"
+                                        >
+                                          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                            {label}
+                                          </span>
+                                          <div className="min-w-0 [&_input]:w-full [&_input]:max-w-full [&_select]:w-full [&_select]:max-w-full [&_textarea]:w-full [&_textarea]:max-w-full">
+                                            {col.kind === "textbookCombined" ? renderTextbookContent(col) : renderCellContent(col)}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        </>
                         )}
                     </>
                     );

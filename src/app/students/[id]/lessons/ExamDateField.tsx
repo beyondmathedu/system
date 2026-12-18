@@ -147,21 +147,21 @@ export default function ExamDateField({
         <div className="flex flex-col gap-3">
           {papers.map((paper) => (
             <div key={paper.key} className="flex flex-col gap-1.5">
-              <div className="flex gap-2">
-                <span className="w-[170px] text-xs font-semibold tracking-wider text-slate-500">
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                <span className="text-xs font-semibold tracking-wider text-slate-500 sm:w-[170px]">
                   {paper.dateLabel}
                 </span>
-                <span className="w-[260px] text-xs font-semibold tracking-wider text-slate-500">
+                <span className="text-xs font-semibold tracking-wider text-slate-500 sm:w-[260px]">
                   {paper.contentLabel}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   type="date"
                   value={paper.examDate}
                   aria-label={paper.dateLabel}
                   onChange={(e) => updatePaper(paper.key, "examDate", e.target.value)}
-                  className="w-[170px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-[#1d76c2] focus:shadow-[0_0_0_3px_rgba(29,118,194,0.15)]"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-[#1d76c2] focus:shadow-[0_0_0_3px_rgba(29,118,194,0.15)] sm:w-[170px]"
                 />
                 <input
                   type="text"
@@ -169,7 +169,7 @@ export default function ExamDateField({
                   aria-label={paper.contentLabel}
                   onChange={(e) => updatePaper(paper.key, "examContent", e.target.value)}
                   placeholder="Exam content"
-                  className="w-[260px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-[#1d76c2] focus:shadow-[0_0_0_3px_rgba(29,118,194,0.15)]"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-[#1d76c2] focus:shadow-[0_0_0_3px_rgba(29,118,194,0.15)] sm:w-[260px]"
                 />
               </div>
             </div>
