@@ -23,6 +23,8 @@ export type ProgressSheetColumn =
       colIndexEn: number;
       colIndexZh: number;
       displayLabel: string;
+      /** Publisher name (e.g. "Oxford") for the selected textbook column. */
+      publisherLabel: string;
     };
 
 function normalizeHeaderName(input: string): string {
@@ -239,6 +241,13 @@ export function buildProgressSheetColumns(
       catalog,
       selectedPair?.label,
     );
+  const publisherLabel = (() => {
+    const resolved =
+      catalog === "extended"
+        ? resolveExtendedMathsTextbookSelection(options?.textbookPublisher ?? "")
+        : resolveTextbookSelection(options?.grade ?? "", options?.textbookPublisher ?? "");
+    return resolved.publisher || "";
+  })();
 
   const textbookCol: ProgressSheetColumn | null = selectedPair
     ? {
@@ -248,6 +257,7 @@ export function buildProgressSheetColumns(
         colIndexEn: selectedPair.colIndexEn,
         colIndexZh: selectedPair.colIndexZh,
         displayLabel,
+        publisherLabel,
       }
     : null;
 
