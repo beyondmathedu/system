@@ -108,6 +108,16 @@ const SELECTABLE_HEADERS = new Set([
   "paper 2",
 ]);
 
+/** Expanded mobile card for F1–F6: only these columns (plus their Date columns). */
+const F1_TO_F6_DETAIL_HEADERS = new Set([
+  "basic concept",
+  "chapter diagnosis",
+  "date",
+  "exam type questions(mc)",
+  "exam type questions(lq)",
+  "remarks",
+]);
+
 type SheetColumn = ProgressSheetColumn;
 
 function normalizeHeaderName(input: string): string {
@@ -160,13 +170,13 @@ function findNormalColumn(columns: SheetColumn[], headerNames: string[]): SheetC
   return columns.find((c) => c.kind === "normal" && wanted.has(normalizeHeaderName(c.header || "")));
 }
 
-function computeRowPercent(
+function computePaperTotals(
   sheetName: string,
   row: string[],
   rowIndex: number,
   columns: SheetColumn[],
   progressSelections: ProgressSelectionMap,
-): number {
+): { paper1: number; paper2: number; percent: number } {
   const paper1Col = findNormalColumn(columns, ["paper 1"]);
   const paper2Col = findNormalColumn(columns, ["paper 2"]);
   const marksAfterPaper2Col = columns.find(
@@ -229,7 +239,21 @@ function computeRowPercent(
     paper2MarksColIndex >= 0 ? progressSelections[paper2Key] ?? row[paper2MarksColIndex] ?? "" : "";
   const paper2Marks = parseNumberOrZero(String(paper2Raw));
 
-  return (paper1Total / 105) * 65 + (paper2Marks / 45) * 35;
+  return {
+    paper1: paper1Total,
+    paper2: paper2Marks,
+    percent: (paper1Total / 105) * 65 + (paper2Marks / 45) * 35,
+  };
+}
+
+function computeRowPercent(
+  sheetName: string,
+  row: string[],
+  rowIndex: number,
+  columns: SheetColumn[],
+  progressSelections: ProgressSelectionMap,
+): number {
+  return computePaperTotals(sheetName, row, rowIndex, columns, progressSelections).percent;
 }
 
 function lookupGradeFromThresholdList(percent: number, thresholds: readonly number[]): string {
@@ -398,6 +422,14 @@ function extractLegendEntries(rows: string[][]): LegendEntry[] {
 
 function isLegendDataRow(row: string[]): boolean {
   return getProgressLevelKey(row[0] || "") !== null;
+}
+
+/** Grade shown by a progress tab (the page's form), not the student's own grade. */
+function progressSheetGradeLabel(sheetName: string): string {
+  if (/^F[1-6]$/.test(sheetName)) return `F.${sheetName[1]}`;
+  if (sheetName.startsWith("F6")) return "F.6";
+  if (sheetName === "M1" || sheetName === "M2") return sheetName;
+  return "";
 }
 
 function getPercentInputClass(): string {
@@ -1017,13 +1049,13 @@ export default function StudentProgressByIdClient({
   }, [gradeLevel, initial, studentId, studentSummary.takesM1, studentSummary.takesM2]);
 
   return (
-    <div className="min-h-screen bg-slate-100 py-10">
+    <div className="min-h-screen bg-slate-100 py-3 sm:py-10">
       <div className="mx-auto w-full max-w-[1500px] px-3 sm:px-5 lg:px-6">
         <AppTopNav highlight={isTutorViewerRole ? "daily-timetable" : "students"} viewer={navViewer} />
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div
-            className="sticky top-[52px] z-50 rounded-t-2xl px-6 py-5 text-white shadow-[0_4px_12px_rgba(15,23,42,0.12)] sm:top-[56px]"
+            className="sticky top-[52px] z-50 rounded-t-2xl px-3 py-3 text-white shadow-[0_4px_12px_rgba(15,23,42,0.12)] sm:top-[56px] sm:px-6 sm:py-5"
             style={{ backgroundImage: PRIMARY_GRADIENT }}
           >
             <div className="flex items-center gap-3">
@@ -1087,7 +1119,7 @@ export default function StudentProgressByIdClient({
             </div>
           )}
 
-          <div className="border-b border-slate-200 bg-slate-50 p-6">
+          <div className="border-b border-slate-200 bg-slate-50 p-3 sm:p-6">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,32%)_minmax(0,1fr)]">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
@@ -1139,7 +1171,7 @@ export default function StudentProgressByIdClient({
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="p-3 sm:p-6">
             <h2 className="text-lg font-bold text-slate-900">Student Progress Content</h2>
 
             {progressLoading ? (
@@ -1789,12 +1821,14 @@ export default function StudentProgressByIdClient({
                         })}
                       </tbody>
                     </table>
-                        <div className="flex flex-col gap-2 p-3 sm:hidden">
+                        <div className="flex flex-col gap-1.5 bg-slate-50/70 p-2 sm:hidden">
                           {(() => {
-                            const gradeLabel = formatGradeDisplay(studentSummary.grade);
+                            const gradeLabel = progressSheetGradeLabel(activeSheet.name);
                             const tbCol = columns.find((col) => col.kind === "textbookCombined");
                             const publisherLabel =
-                              tbCol && tbCol.kind === "textbookCombined" ? tbCol.displayLabel : "";
+                              tbCol && tbCol.kind === "textbookCombined"
+                                ? tbCol.publisherLabel || tbCol.displayLabel
+                                : "";
                             if (!gradeLabel && !publisherLabel) return null;
                             return (
                               <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
@@ -1812,6 +1846,7 @@ export default function StudentProgressByIdClient({
                           {activeSheet.rows.map((row, rowIndex) => {
                             mobileRow = row;
                             mobileRowIndex = rowIndex;
+                            if (isLegendDataRow(row)) return null;
                             const textbookCol = columns.find((col) => col.kind === "textbookCombined");
                             if (textbookCol && textbookCol.kind === "textbookCombined") {
                               const chapterEn = String(row[textbookCol.colIndexEn] ?? "").trim();
@@ -1820,6 +1855,11 @@ export default function StudentProgressByIdClient({
                             }
                             const rowLevelValue = row[0] || "";
                             const levelKey = getProgressLevelKey(rowLevelValue);
+                            const isF6TopicsSheet = isF6ByTopicsStyleSheet(sheet.name);
+                            const f6TopicKey = isF6TopicsSheet ? getF6TopicColorKey(row, columns) : null;
+                            const f6Col0Info = isF6TopicsSheet
+                              ? getF6Col0Label(rowIndex, row, activeSheet.rows, columns)
+                              : null;
                             const cardKey = `${sheet.name}-card-${rowIndex}`;
                             const isOpen = Boolean(expandedMobileRows[cardKey]);
                             const textbookText = textbookCol && textbookCol.kind === "textbookCombined"
@@ -1828,27 +1868,89 @@ export default function StudentProgressByIdClient({
                                   : row[textbookCol.colIndexEn] || "")
                               : "";
                             const summaryLabel = String(textbookText || row[0] || "").trim() || "（未命名課題）";
-                            const basicConceptCol = columns.find(
-                              (col) => col.kind === "normal" && normalizeHeaderName(col.header || "") === "basic concept",
-                            );
-                            const basicConceptValue = basicConceptCol && basicConceptCol.kind === "normal"
-                              ? String(
-                                  progressSelections[
-                                    buildSelectionCellKey(sheet.name, rowIndex, basicConceptCol.colIndex)
-                                  ] ??
-                                    row[basicConceptCol.colIndex] ??
-                                    "",
-                                ).trim()
+                            const readLevelForHeader = (...names: string[]): string => {
+                              const col = findNormalColumn(columns, names);
+                              if (!col || col.kind !== "normal") return "";
+                              return String(
+                                progressSelections[
+                                  buildSelectionCellKey(sheet.name, rowIndex, col.colIndex)
+                                ] ??
+                                  row[col.colIndex] ??
+                                  "",
+                              ).trim();
+                            };
+                            const isF6YearsSheet = isF6ByYearsSheet(sheet.name);
+                            const isMockSheet = sheet.name === F6_SCHOOL_MOCK_SHEET;
+                            const f6YearValue = readLevelForHeader("dse");
+                            const f6PaperTotals =
+                              isF6YearsSheet
+                                ? computePaperTotals(
+                                    sheet.name,
+                                    row,
+                                    rowIndex,
+                                    columns,
+                                    progressSelections,
+                                  )
+                                : null;
+                            const f6Paper1Value = f6PaperTotals ? String(f6PaperTotals.paper1) : "";
+                            const f6Paper2Value = f6PaperTotals ? String(f6PaperTotals.paper2) : "";
+                            const f6GradeValue = f6PaperTotals
+                              ? lookupGradeByThresholds(
+                                  parseYear(f6YearValue),
+                                  f6PaperTotals.percent,
+                                  yearGradeThresholds,
+                                )
                               : "";
+                            const basicConceptValue = readLevelForHeader("basic concept");
+                            const mcLevelValue = readLevelForHeader("road to dse(mc)");
+                            const lqLevelValue = readLevelForHeader("road to dse(lq)");
+                            const hasMcColumn = isF6TopicsSheet && Boolean(findNormalColumn(columns, ["road to dse(mc)"]));
+                            const hasLqColumn = isF6TopicsSheet && Boolean(findNormalColumn(columns, ["road to dse(lq)"]));
                             const levelLabel = basicConceptValue;
                             const levelKeyForLabel = getProgressLevelKey(basicConceptValue);
-                            const detailCols = columns.filter((col) => {
-                              if (col.kind === "textbookCombined") return true;
-                              const hn = normalizeHeaderName(col.header || "");
-                              if (hn === "date") return false;
-                              if (hn === "exam date") return false;
-                              return true;
-                            });
+                            const detailCols = (() => {
+                              if (isMockSheet) {
+                                // F6 學校mock卷: show every column (desktop order) in the expanded card.
+                                return columns;
+                              }
+                              if (isF6YearsSheet) {
+                                // F6 By Years: year is in the header; show the papers, marks, dates, % and grade.
+                                return columns.filter((col) => {
+                                  if (col.kind !== "normal") return false;
+                                  const hn = normalizeHeaderName(col.header || "");
+                                  return hn !== "dse";
+                                });
+                              }
+                              if (!isF6TopicsSheet) {
+                                // F1–F6: Basic Concept, Chapter Diagnosis, Date, Exam Type Questions(MC)+Date,
+                                // Exam Type Questions(LQ)+Date, Remarks. F4/F5 have runs of Date columns, so
+                                // keep only the first Date of each run.
+                                const out: SheetColumn[] = [];
+                                let prevWasDate = false;
+                                for (const col of columns) {
+                                  if (col.kind !== "normal") continue;
+                                  const hn = normalizeHeaderName(col.header || "");
+                                  if (!F1_TO_F6_DETAIL_HEADERS.has(hn)) continue;
+                                  if (hn === "date") {
+                                    if (prevWasDate) continue;
+                                    prevWasDate = true;
+                                  } else {
+                                    prevWasDate = false;
+                                  }
+                                  out.push(col);
+                                }
+                                return out;
+                              }
+                              // F6 By Topics: topic is already in the card header.
+                              return columns.filter((col) => {
+                                if (col.kind === "textbookCombined") return false;
+                                const hn = normalizeHeaderName(col.header || "");
+                                if (hn === "exam date") return false;
+                                // col 0 is the LQ group label, already shown in the header.
+                                if (col.colIndex === 0) return false;
+                                return true;
+                              });
+                            })();
                             return (
                               <div
                                 key={cardKey}
@@ -1859,21 +1961,118 @@ export default function StudentProgressByIdClient({
                                 <button
                                   type="button"
                                   onClick={() => toggleMobileRow(cardKey)}
-                                  className="flex w-full items-center gap-3 px-3 py-3 text-left"
+                                  className={`flex w-full items-start gap-2 px-2.5 py-2 text-left ${
+                                    isF6TopicsSheet && f6TopicKey
+                                      ? getF6TextbookCellClass(f6TopicKey)
+                                      : isOpen
+                                        ? ""
+                                        : "hover:bg-slate-50"
+                                  }`}
                                   aria-expanded={isOpen}
                                 >
-                                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
-                                    {summaryLabel}
+                                  <span className="min-w-0 flex-1">
+                                    {isMockSheet ? (
+                                      (() => {
+                                        const setValue = readLevelForHeader("set");
+                                        const yearValue = readLevelForHeader("year");
+                                        const mockPercent = computeRowPercent(
+                                          sheet.name,
+                                          row,
+                                          rowIndex,
+                                          columns,
+                                          progressSelections,
+                                        );
+                                        const case1 = lookupGradeFromThresholdList(
+                                          mockPercent,
+                                          MOCK_GRADE_CASE1_THRESHOLDS,
+                                        );
+                                        const case2 = lookupGradeFromThresholdList(
+                                          mockPercent,
+                                          MOCK_GRADE_CASE2_THRESHOLDS,
+                                        );
+                                        return (
+                                          <span
+                                            className="line-clamp-2 block text-sm font-semibold leading-5 text-slate-800"
+                                            title={`%: ${mockPercent.toFixed(1)} · Grade(Case 2): ${case2}`}
+                                          >
+                                            {setValue || "（未設定 Set）"} {yearValue} Grade: {case1}
+                                          </span>
+                                        );
+                                      })()
+                                    ) : isF6YearsSheet ? (
+                                      <>
+                                        <span className="line-clamp-1 block text-sm font-semibold leading-5 text-slate-800">
+                                          {f6YearValue || "（未設定年份）"}
+                                        </span>
+                                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-slate-600">
+                                          <span>Paper 1: {f6Paper1Value || "0"}</span>
+                                          <span>Paper 2: {f6Paper2Value || "0"}</span>
+                                          <span>Grade: {f6GradeValue || "-"}</span>
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        {f6Col0Info?.lqKey ? (
+                                          <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                                            {F6_LQ_LABELS[f6Col0Info.lqKey]}
+                                          </span>
+                                        ) : null}
+                                        <span className="line-clamp-3 block text-sm font-semibold leading-5 text-slate-800">
+                                          {summaryLabel}
+                                        </span>
+                                      </>
+                                    )}
                                   </span>
-                                  {levelLabel ? (
-                                    <span
-                                      className={`shrink-0 text-sm font-semibold ${
-                                        levelKeyForLabel ? getProgressLevelCellClass(levelLabel) : "text-slate-600"
-                                      }`}
-                                    >
-                                      {levelLabel}
-                                    </span>
-                                  ) : null}
+                                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                                    {levelLabel ? (
+                                      <span
+                                        className={`rounded-md px-2 py-0.5 text-xs font-bold tracking-wide shadow-sm ${
+                                          levelKeyForLabel
+                                            ? getProgressLevelLegendPillClass(levelKeyForLabel)
+                                            : "bg-slate-200 text-slate-700"
+                                        }`}
+                                        title={`Basic Concept: ${levelLabel}`}
+                                      >
+                                        {levelLabel}
+                                      </span>
+                                    ) : null}
+                                    {hasMcColumn ? (
+                                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
+                                        MC:
+                                        {mcLevelValue ? (
+                                          <span
+                                            className={`rounded px-1.5 py-0.5 font-bold ${
+                                              getProgressLevelKey(mcLevelValue)
+                                                ? getProgressLevelLegendPillClass(getProgressLevelKey(mcLevelValue)!)
+                                                : "bg-slate-200 text-slate-700"
+                                            }`}
+                                          >
+                                            {mcLevelValue}
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">/</span>
+                                        )}
+                                      </span>
+                                    ) : null}
+                                    {hasLqColumn ? (
+                                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
+                                        LQ:
+                                        {lqLevelValue ? (
+                                          <span
+                                            className={`rounded px-1.5 py-0.5 font-bold ${
+                                              getProgressLevelKey(lqLevelValue)
+                                                ? getProgressLevelLegendPillClass(getProgressLevelKey(lqLevelValue)!)
+                                                : "bg-slate-200 text-slate-700"
+                                            }`}
+                                          >
+                                            {lqLevelValue}
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">/</span>
+                                        )}
+                                      </span>
+                                    ) : null}
+                                  </span>
                                   <span
                                     className={`shrink-0 text-xs text-[#1d76c2] transition-transform ${isOpen ? "rotate-180" : ""}`}
                                     aria-hidden
@@ -1882,21 +2081,35 @@ export default function StudentProgressByIdClient({
                                   </span>
                                 </button>
                                 {isOpen ? (
-                                  <div className="space-y-2 border-t border-slate-200/70 bg-white/70 px-3 py-3">
+                                  <div className="space-y-1.5 border-t border-slate-200/70 bg-slate-50/60 px-2.5 py-2">
                                     {detailCols.map((col) => {
                                       const label = col.kind === "textbookCombined"
                                         ? col.displayLabel
                                         : String(col.header || "").trim() || `Column ${col.colIndex + 1}`;
+                                      const headerName = col.kind === "normal" ? normalizeHeaderName(col.header || "") : "";
+                                      // Label on the left, control on the right; Remarks needs the full width.
+                                      const stacked = headerName === "remarks";
+                                      const control = col.kind === "textbookCombined" ? renderTextbookContent(col) : renderCellContent(col);
                                       return (
                                         <div
                                           key={col.kind === "textbookCombined" ? `tb-${col.colIndexEn}` : `c-${col.colIndex}`}
-                                          className="flex flex-col gap-1"
+                                          className={stacked ? "flex flex-col gap-0.5" : "flex items-center gap-2"}
                                         >
-                                          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                          <span
+                                            className={`text-[11px] font-semibold uppercase tracking-wide text-slate-500 ${
+                                              stacked ? "" : "min-w-0 flex-1"
+                                            }`}
+                                          >
                                             {label}
                                           </span>
-                                          <div className="min-w-0 [&_input]:w-full [&_input]:max-w-full [&_select]:w-full [&_select]:max-w-full [&_textarea]:w-full [&_textarea]:max-w-full">
-                                            {col.kind === "textbookCombined" ? renderTextbookContent(col) : renderCellContent(col)}
+                                          <div
+                                            className={`min-w-0 ${
+                                              stacked
+                                                ? "[&_input]:w-full [&_input]:max-w-full [&_select]:w-full [&_select]:max-w-full [&_textarea]:w-full [&_textarea]:max-w-full"
+                                                : "w-[52%] shrink-0 [&_input]:w-full [&_input]:max-w-full [&_input]:min-w-0 [&_select]:w-full [&_select]:max-w-full [&_select]:min-w-0 [&_textarea]:w-full [&_textarea]:max-w-full"
+                                            }`}
+                                          >
+                                            {control}
                                           </div>
                                         </div>
                                       );
