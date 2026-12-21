@@ -74,6 +74,32 @@ export function getExtendedMathsSheetNames(options?: ExtendedMathsOptions): stri
 
 const CUT_OFF_FIXED_LEVELS = ["5**", "5*", "5", "4", "3", "2"] as const;
 
+/**
+ * Footer tokens that sit under the M1/M2 chapter list in the workbook
+ * (a stray exam year, "空的"/empty markers, "Textbook sol", "Ebook", "??" and
+ * the "Set A".."Set E" publisher set markers). They are not chapters.
+ */
+const EXTENDED_MATHS_FOOTER_TOKENS = new Set(["空的", "textbook sol", "ebook", "??"]);
+
+function isEmptyExtendedMathsFooterCell(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (EXTENDED_MATHS_FOOTER_TOKENS.has(trimmed.toLowerCase())) return true;
+  if (/^\d{4}$/.test(trimmed)) return true;
+  return /^set\s+[a-z]{1,2}$/i.test(trimmed);
+}
+
+/**
+ * Blank out footer tokens in M1/M2 rows. Cell indexes are preserved, so saved
+ * selections keep their `${sheet}::${row}::${col}` keys.
+ */
+export function stripExtendedMathsFooterCells(sheet: ProgressSheet): ProgressSheet {
+  return {
+    ...sheet,
+    rows: sheet.rows.map((row) => row.map((cell) => (isEmptyExtendedMathsFooterCell(cell) ? "" : cell))),
+  };
+}
+
 export const DEFAULT_YEAR_GRADE_THRESHOLDS: Record<number, number[]> = {
   2026: [0, 33, 49, 62, 74, 83, 90],
   2025: [0, 33, 49, 62, 74, 83, 90],
@@ -329,6 +355,9 @@ export function buildProgressPayloadFromSheets(
     }
     if (sheetName === F6_SHEET) {
       sheet = stripF6LqLabelRows(sheet);
+    }
+    if (sheetName === M1_SHEET || sheetName === M2_SHEET) {
+      sheet = stripExtendedMathsFooterCells(sheet);
     }
     parsed.push(sheet);
   }
