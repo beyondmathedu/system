@@ -120,7 +120,8 @@ export function getCurrentGradeSheetNames(level: number): string[] {
   if (level === 3) return ["F3"];
   if (level === 4) return ["F4"];
   if (level === 5) return ["F5", ...F6_PRIMARY_SHEET_NAMES];
-  return [...F6_PRIMARY_SHEET_NAMES];
+  // F.6 opens on the By Topics tab by default.
+  return [F6_BY_TOPICS_SHEET, ...F6_PRIMARY_SHEET_NAMES.filter((name) => name !== F6_BY_TOPICS_SHEET)];
 }
 
 /** Grade tabs to highlight, plus M1/M2 when the student takes Maths Extended. */
