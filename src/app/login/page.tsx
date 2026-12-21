@@ -44,9 +44,11 @@ function LoginForm() {
   const linkErrorMessage =
     linkError === "student_inactive"
       ? inactiveStudentLoginMessage(reactivateDate)
-      : linkError
-        ? "登入連結無效，請再試一次。"
-        : "";
+      : linkError === "session_expired"
+        ? "你的登入已過期，請重新登入。"
+        : linkError
+          ? "登入連結無效，請再試一次。"
+          : "";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
