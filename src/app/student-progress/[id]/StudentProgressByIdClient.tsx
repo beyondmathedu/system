@@ -195,16 +195,24 @@ function computePaperTotals(
             normalizeHeaderName(c.header || "") === "marks",
         )
       : [];
-  // 學校mock卷: Paper 1 = A1 + A2 + B (no separate Marks columns).
-  const mockPartTotal =
-    sheetName === F6_SCHOOL_MOCK_SHEET
-      ? (["a1", "a2", "b"] as const).reduce((sum, part) => {
-          const partCol = findNormalColumn(columns, [part]);
-          if (!partCol || partCol.kind !== "normal") return sum;
-          const key = buildSelectionCellKey(sheetName, rowIndex, partCol.colIndex);
-          return sum + parseIntegerOrZero(String(progressSelections[key] ?? row[partCol.colIndex] ?? ""));
-        }, 0)
-      : null;
+  // 學校mock卷: Paper 1 = A1 + A2 + B when any part is filled; otherwise the manually typed Paper 1.
+  let mockPartTotal: number | null = null;
+  if (sheetName === F6_SCHOOL_MOCK_SHEET) {
+    const partCols = (["a1", "a2", "b"] as const)
+      .map((part) => findNormalColumn(columns, [part]))
+      .filter((c): c is Extract<ProgressSheetColumn, { kind: "normal" }> => Boolean(c) && c!.kind === "normal");
+    const partValue = (c: Extract<ProgressSheetColumn, { kind: "normal" }>) => {
+      const key = buildSelectionCellKey(sheetName, rowIndex, c.colIndex);
+      return String(progressSelections[key] ?? row[c.colIndex] ?? "").trim();
+    };
+    const hasAnyPart = partCols.some((c) => partValue(c) !== "");
+    if (hasAnyPart) {
+      mockPartTotal = partCols.reduce((sum, c) => sum + parseIntegerOrZero(partValue(c)), 0);
+    } else if (paper1Col && paper1Col.kind === "normal") {
+      const key = buildSelectionCellKey(sheetName, rowIndex, paper1Col.colIndex);
+      mockPartTotal = parseIntegerOrZero(String(progressSelections[key] ?? row[paper1Col.colIndex] ?? ""));
+    }
+  }
 
   const paper1Total =
     mockPartTotal !== null
@@ -1312,22 +1320,55 @@ export default function StudentProgressByIdClient({
                       }
                       if (headerName === "paper 1") {
                         if (sheet.name === F6_SCHOOL_MOCK_SHEET) {
-                          const sumMockPart = (part: "a1" | "a2" | "b") => {
-                            const partCol = findNormalColumn(columns, [part]);
-                            if (!partCol || partCol.kind !== "normal") return 0;
-                            const key = buildSelectionCellKey(sheet.name, rowIndex, partCol.colIndex);
-                            return parseIntegerOrZero(
-                              String(progressSelections[key] ?? row[partCol.colIndex] ?? ""),
-                            );
+                          const mockPartCols = (["a1", "a2", "b"] as const)
+                            .map((part) => findNormalColumn(columns, [part]))
+                            .filter((c): c is Extract<ProgressSheetColumn, { kind: "normal" }> => Boolean(c) && c!.kind === "normal");
+                          const partRawValue = (c: Extract<ProgressSheetColumn, { kind: "normal" }>) => {
+                            const key = buildSelectionCellKey(sheet.name, rowIndex, c.colIndex);
+                            return String(progressSelections[key] ?? row[c.colIndex] ?? "").trim();
                           };
-                          const total = sumMockPart("a1") + sumMockPart("a2") + sumMockPart("b");
+                          const hasAnyPart = mockPartCols.some((c) => partRawValue(c) !== "");
+                          if (hasAnyPart) {
+                            const total = mockPartCols.reduce((sum, c) => sum + parseIntegerOrZero(partRawValue(c)), 0);
+                            return (
+                              <div className="flex flex-col gap-0.5">
+                                <input
+                                  type="number"
+                                  value={String(total)}
+                                  readOnly
+                                  className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
+                                />
+                                <span className="text-[10px] font-medium text-slate-500">auto: A1+A2+B</span>
+                              </div>
+                            );
+                          }
+                          // No A1/A2/B detail entered → Paper 1 can be typed directly.
+                          const stored = progressSelections[selectionKey];
+                          const rawValue = stored ?? row[colIndex] ?? "";
+                          const value = typeof rawValue === "string" ? rawValue.trim() : String(rawValue ?? "").trim();
                           return (
-                            <input
-                              type="number"
-                              value={String(total)}
-                              readOnly
-                              className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700"
-                            />
+                            <div className="flex flex-col gap-0.5">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                step={1}
+                                min={0}
+                                value={value}
+                                onChange={(e) => {
+                                  const cleaned = e.target.value.replace(/[^\d]/g, "");
+                                  setProgressSelections((prev) => {
+                                    if (!cleaned) {
+                                      const next = { ...prev };
+                                      delete next[selectionKey];
+                                      return next;
+                                    }
+                                    return { ...prev, [selectionKey]: cleaned };
+                                  });
+                                }}
+                                className="w-[100px] min-w-[80px] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-800"
+                              />
+                              <span className="text-[10px] font-medium text-slate-500">manual</span>
+                            </div>
                           );
                         }
                         const paper1MarksCols = columns.filter(
