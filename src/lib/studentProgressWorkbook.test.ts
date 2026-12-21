@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  F6_BY_TOPICS_SHEET,
   F6_PRIMARY_SHEET_NAMES,
   F6_PROGRESS_SHEET_NAMES,
   getCumulativeSheetNames,
@@ -50,8 +51,10 @@ describe("getCurrentGradeSheetNames", () => {
     expect(getCurrentGradeSheetNames(5)).toEqual(["F5", ...F6_PRIMARY_SHEET_NAMES]);
   });
 
-  it("highlights F6 primary sheets for level 6", () => {
-    expect(getCurrentGradeSheetNames(6)).toEqual([...F6_PRIMARY_SHEET_NAMES]);
+  it("highlights F6 primary sheets for level 6, By Topics first", () => {
+    const names = getCurrentGradeSheetNames(6);
+    expect(names[0]).toBe(F6_BY_TOPICS_SHEET);
+    expect([...names].sort()).toEqual([...F6_PRIMARY_SHEET_NAMES].sort());
   });
 });
 
@@ -122,7 +125,7 @@ describe("Maths Extended M1/M2 sheets", () => {
   it("highlights grade sheets plus M1/M2 when taken", () => {
     expect(getHighlightedProgressSheetNames(4, { takesM1: true })).toEqual(["F4", M1_SHEET]);
     expect(getHighlightedProgressSheetNames(6, { takesM1: true, takesM2: true })).toEqual([
-      ...F6_PRIMARY_SHEET_NAMES,
+      ...getCurrentGradeSheetNames(6),
       M1_SHEET,
       M2_SHEET,
     ]);
