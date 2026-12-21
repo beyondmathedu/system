@@ -8,6 +8,7 @@ import {
   M1_SHEET,
   M2_SHEET,
   PU_SHEET,
+  stripExtendedMathsFooterCells,
   type ExtendedMathsOptions,
   type ProgressSheet,
   type StudentProgressWorkbookPayload,
@@ -70,7 +71,9 @@ const loadParsedSheetsCached = unstable_cache(
     const out: Record<string, ProgressSheet> = {};
     for (const name of ALL_SHEET_NAMES) {
       const parsed = parseSheetFromWorkbook(workbook, name, XLSX);
-      if (parsed) out[name] = parsed;
+      if (!parsed) continue;
+      out[name] =
+        name === M1_SHEET || name === M2_SHEET ? stripExtendedMathsFooterCells(parsed) : parsed;
     }
     // Extra "F6" tab: raw publisher chapters from Excel (like F1–F5), before
     // "F6 By Topics" is rewritten to the canonical DSE chapter list.
@@ -84,7 +87,7 @@ const loadParsedSheetsCached = unstable_cache(
     }
     return out;
   },
-  ["student-progress-workbook-parsed-v13"],
+  ["student-progress-workbook-parsed-v14"],
   { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.progress, tags: [SCHEDULE_CACHE_TAG_STUDENT_PROGRESS] },
 );
 
@@ -94,7 +97,7 @@ const loadProgressPayloadForLevelCached = unstable_cache(
     const sheetsByName = new Map(Object.entries(sheetsRecord));
     return buildProgressPayloadFromSheets(sheetsByName, level);
   },
-  ["student-progress-sheets-v13"],
+  ["student-progress-sheets-v14"],
   { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.progress, tags: [SCHEDULE_CACHE_TAG_STUDENT_PROGRESS] },
 );
 

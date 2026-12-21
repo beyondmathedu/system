@@ -12,6 +12,7 @@ import {
   M2_SHEET,
   PU_SHEET,
   stripF6LqLabelRows,
+  stripExtendedMathsFooterCells,
   syncF6ByYearsWithCutOff,
 } from "@/lib/studentProgressWorkbook";
 
@@ -128,6 +129,32 @@ describe("Maths Extended M1/M2 sheets", () => {
       ...getCurrentGradeSheetNames(6),
       M1_SHEET,
       M2_SHEET,
+    ]);
+  });
+
+  it("blanks the M1/M2 workbook footer tokens without shifting columns", () => {
+    const sheet = {
+      name: M1_SHEET,
+      headers: ["", "Textbook: ", "Textbook: ", "Basic Concept"],
+      rows: [
+        ["M1", "Binomial Expansion", "二項展開式", "Good"],
+        ["", "2024", "", ""],
+        ["", "空的", "空的", ""],
+        ["", "Textbook sol", "", ""],
+        ["", "Ebook", "", ""],
+        ["", "Set E", "", ""],
+        ["", "M2 row", "", "Mastered"],
+      ],
+    };
+    const stripped = stripExtendedMathsFooterCells(sheet);
+    expect(stripped.rows).toEqual([
+      ["M1", "Binomial Expansion", "二項展開式", "Good"],
+      ["", "", "", ""],
+      ["", "", "", ""],
+      ["", "", "", ""],
+      ["", "", "", ""],
+      ["", "", "", ""],
+      ["", "M2 row", "", "Mastered"],
     ]);
   });
 });
