@@ -353,8 +353,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             </p>
             {isSharedIpadTutor ? (
               <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Attendance and Lesson summary can only be edited for <strong>today</strong> (Hong Kong date). Past and
-                future lessons are view-only.
+                Attendance (checkbox) can only be changed for <strong>today</strong> (Hong Kong date); Lesson summary can be backfilled for past and future lessons.
               </p>
             ) : null}
 
@@ -376,7 +375,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
                 attendanceLocked={isRoomStaffView && !isSharedIpadTutor}
                 tutorFieldLocked={isRoomStaffView}
                 allowSummaryEdit={isRoomStaffView}
-                restrictAttendanceAndSummaryToToday={isSharedIpadTutor}
+                restrictAttendanceToToday={isSharedIpadTutor}
               />
             ) : null}
 

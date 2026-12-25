@@ -75,8 +75,8 @@ type Props = {
   tutorFieldLocked?: boolean;
   /** 導師帳：仍可改 Lesson summary（當 tutorFieldLocked 為 true 時） */
   allowSummaryEdit?: boolean;
-  /** 共用 iPad 帳：出席／summary 僅可改香港今日堂 */
-  restrictAttendanceAndSummaryToToday?: boolean;
+  /** 共用 iPad 帳：出席僅可改香港今日堂；Lesson summary 可補寫任何日期 */
+  restrictAttendanceToToday?: boolean;
   /** 共用 iPad 帳：不顯示學號欄 */
   hideStudentId?: boolean;
   /** admin：/students/{id}/lessons；共用 iPad：/lessons/{year}?next=房間 */
@@ -107,7 +107,7 @@ export default function RoomScheduleTable({
   attendanceLocked = false,
   tutorFieldLocked = false,
   allowSummaryEdit = false,
-  restrictAttendanceAndSummaryToToday = false,
+  restrictAttendanceToToday = false,
   hideStudentId = false,
   studentLessonsHrefMode = "yearFromRoom",
 }: Props) {
@@ -116,12 +116,12 @@ export default function RoomScheduleTable({
   const searchParams = useSearchParams();
   const summaryLocked = tutorFieldLocked && !allowSummaryEdit;
   const todayIso = hkTodayIso();
-  const isAttendanceOrSummaryEditableForDate = useCallback(
+  const isAttendanceEditableForDate = useCallback(
     (dateIso: string) => {
-      if (!restrictAttendanceAndSummaryToToday) return true;
+      if (!restrictAttendanceToToday) return true;
       return dateIso.trim() === todayIso;
     },
-    [restrictAttendanceAndSummaryToToday, todayIso],
+    [restrictAttendanceToToday, todayIso],
   );
   const returnTo = useMemo(() => {
     const q = searchParams?.toString() ?? "";
@@ -608,7 +608,7 @@ export default function RoomScheduleTable({
   }, [initialTutorVisibility]);
 
   function onToggle(row: RoomScheduleRow, checked: boolean) {
-    if (attendanceLocked || !isAttendanceOrSummaryEditableForDate(row.dateIso)) return;
+    if (attendanceLocked || !isAttendanceEditableForDate(row.dateIso)) return;
     setSaveError("");
     savingRowKeyRef.current = row.rowKey;
     markStudentSaving(row.studentId);
@@ -629,7 +629,7 @@ export default function RoomScheduleTable({
     const targets = filteredRows.filter(
       (r) =>
         r.attended &&
-        isAttendanceOrSummaryEditableForDate(r.dateIso) &&
+        isAttendanceEditableForDate(r.dateIso) &&
         !isStudentSaving(r.studentId, r),
     );
     if (targets.length === 0) {
@@ -741,7 +741,7 @@ export default function RoomScheduleTable({
   }
 
   function onChangeLessonSummary(row: RoomScheduleRow, nextNoteRaw: string) {
-    if (summaryLocked || !isAttendanceOrSummaryEditableForDate(row.dateIso)) return;
+    if (summaryLocked) return;
     const nextNote = nextNoteRaw.trim();
 
     setSaveError("");
@@ -794,7 +794,7 @@ export default function RoomScheduleTable({
   }
 
   function scheduleLessonSummarySave(row: RoomScheduleRow, nextValueRaw: string) {
-    if (summaryLocked || !isAttendanceOrSummaryEditableForDate(row.dateIso)) return;
+    if (summaryLocked) return;
     const rowKey = row.rowKey;
     const nextNote = nextValueRaw.trim();
     const original = initialNoteByRowKey.current.get(rowKey) ?? "";
@@ -1110,7 +1110,7 @@ export default function RoomScheduleTable({
                     checked={r.attended}
                     disabled={
                       attendanceLocked ||
-                      !isAttendanceOrSummaryEditableForDate(r.dateIso) ||
+                      !isAttendanceEditableForDate(r.dateIso) ||
                       isStudentSaving(r.studentId, r)
                     }
                     onChange={(event) => void onToggle(r, event.target.checked)}
@@ -1173,15 +1173,10 @@ export default function RoomScheduleTable({
                 <td className="px-3 py-2 align-middle">
                   <textarea
                     value={r.note || ""}
-                    disabled={summaryLocked || !isAttendanceOrSummaryEditableForDate(r.dateIso)}
+                    disabled={summaryLocked}
                     aria-busy={savingLessonSummaryRowKey === r.rowKey}
-                    placeholder={
-                      restrictAttendanceAndSummaryToToday && !isAttendanceOrSummaryEditableForDate(r.dateIso)
-                        ? "Only today's lessons can be edited"
-                        : "Enter lesson summary"
-                    }
+                    placeholder="Enter lesson summary"
                     onChange={(event) => {
-                      if (!isAttendanceOrSummaryEditableForDate(r.dateIso)) return;
                       const nextValue = event.target.value;
                       setLocalRows((prev) =>
                         prev.map((row) => (row.rowKey === r.rowKey ? { ...row, note: nextValue } : row)),
