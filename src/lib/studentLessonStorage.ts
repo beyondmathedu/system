@@ -43,8 +43,10 @@ import {
   buildAttendancePatchFromKeys,
   buildLessonYearStateUpsertRow,
   buildOverridesPatchFromKeys,
+  hasAttendancePatchChanges,
   isMissingAttendancePatchRpcError,
   isMissingOverridesPatchRpcError,
+  mergeOverridesPatch,
 } from "@/lib/lessonYearStatePatchCore";
 
 export type { StudentLesson2026State } from "@/lib/lessonYearStateShared";
@@ -357,9 +359,10 @@ async function saveLessonYearStatePatchCrossYear(
   fields: readonly LessonYearStateField[],
   dbRowsByYear: Record<number, StudentLesson2026State>,
   options?: SaveLessonYearStatePatchOptions,
+  overrideViewState?: StudentLesson2026State,
 ) {
   // The page's view = its own row merged with the neighbouring rows.
-  const viewState = mergeLessonYearStatesForView(year, dbRowsByYear);
+  const viewState = overrideViewState ?? mergeLessonYearStatesForView(year, dbRowsByYear);
   const plan = planLessonYearStateWrite({
     viewYear: year,
     viewState: {
@@ -440,7 +443,7 @@ export async function saveLessonYearStatePatch(
       ? buildAttendancePatchFromKeys(patch.attendance, options.attendanceKeys)
       : attendanceRecordDelta(patch.attendance, options?.lastSavedAttendance);
 
-    if (!Object.keys(attendancePatch).length) return;
+    if (!hasAttendancePatchChanges(attendancePatch)) return;
 
     try {
       await patchLessonYearAttendance(studentId, year, attendancePatch, {
@@ -470,17 +473,32 @@ export async function saveLessonYearStatePatch(
       const message = error instanceof Error ? error.message : String(error);
       if (!message.startsWith("OVERRIDES_RPC_MISSING:")) throw error;
 
-      const current = await loadLessonYearState(studentId, year);
-      const merged: Record<string, unknown> = { ...(current.overrides ?? {}) };
-      for (const [dateIso, entry] of Object.entries(overridesPatch)) {
-        const prev = merged[dateIso];
-        if (prev && typeof prev === "object" && !Array.isArray(prev) && entry && typeof entry === "object" && !Array.isArray(entry)) {
-          merged[dateIso] = { ...(prev as Record<string, unknown>), ...(entry as Record<string, unknown>) };
-        } else {
-          merged[dateIso] = entry;
-        }
-      }
-      patch = { ...patch, overrides: merged };
+      // The RPC is not deployed on production, so merge the patch into the
+      // merged view and route it through planLessonYearStateWrite. That avoids
+      // both lost updates (plain read → write with withSaveRetries would
+      // silently erase a concurrent tutor/summary/attendance edit) and
+      // duplicating carried neighbour-year keys into this row.
+      const dbRowsByYear = await loadLessonYearRowsByYear(studentId, year);
+      const viewState = mergeLessonYearStatesForView(year, dbRowsByYear);
+      const mergedOverrides = mergeOverridesPatch(
+        viewState.overrides as Record<string, unknown> | undefined,
+        overridesPatch,
+      );
+      const viewWithMergedOverrides: StudentLesson2026State = {
+        ...viewState,
+        ...patch,
+        overrides: mergedOverrides,
+      };
+      await saveLessonYearStatePatchCrossYear(
+        studentId,
+        year,
+        { ...patch, overrides: mergedOverrides },
+        fields,
+        dbRowsByYear,
+        options,
+        viewWithMergedOverrides,
+      );
+      return;
     }
   }
 

@@ -137,6 +137,43 @@ export function buildAttendancePatchFromKeys(
   return patch;
 }
 
+/**
+ * A no-op RPC call still bumps `updated_at` on the target row (and can create
+ * an empty row), so make sure the attendance delta has a real change first.
+ */
+export function hasAttendancePatchChanges(patch: Record<string, boolean>): boolean {
+  return Object.keys(patch).length > 0;
+}
+
+/**
+ * Merge a smallest overrides patch into an existing overrides column.
+ *
+ * The missing-RPC fallback has to do this client-side; keeping it in one pure
+ * helper lets the write path retry safely without losing concurrent keys.
+ */
+export function mergeOverridesPatch(
+  current: Record<string, unknown> | undefined,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...(current ?? {}) };
+  for (const [dateIso, entry] of Object.entries(patch)) {
+    const prev = merged[dateIso];
+    if (
+      prev &&
+      typeof prev === "object" &&
+      !Array.isArray(prev) &&
+      entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry)
+    ) {
+      merged[dateIso] = { ...(prev as Record<string, unknown>), ...(entry as Record<string, unknown>) };
+    } else {
+      merged[dateIso] = entry;
+    }
+  }
+  return merged;
+}
+
 export function isMissingAttendancePatchRpcError(message: string): boolean {
   const m = message.toLowerCase();
   return (

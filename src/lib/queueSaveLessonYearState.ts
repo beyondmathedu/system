@@ -96,6 +96,18 @@ function mergeLastSaved(key: string, state: StudentLesson2026State, fields: read
   lastSavedByKey.set(key, next);
 }
 
+/**
+ * Emit "saved" only for keys that are actually up to date. A concurrent save
+ * for the same student/year can finish first; marking the student saved then
+ * would clear the "Saving…" indicator (and unblock the polling hook) while the
+ * newer save is still in flight.
+ */
+function maybeEmitSaved(key: string, studentId: string, year: number): boolean {
+  if (pendingByKey.has(key) || inFlightByKey.has(key)) return false;
+  emitLessonSaveStatus({ kind: "year", studentId, year, status: "saved" });
+  return true;
+}
+
 export function hasPendingLessonYearStateSaves(): boolean {
   return pendingByKey.size > 0 || timersByKey.size > 0 || inFlightByKey.size > 0;
 }
@@ -111,7 +123,7 @@ async function flushKey(key: string, studentId: string, year: number): Promise<v
 
     if (lessonYearStateFieldsUnchanged(snapshot, dirtyFields, lastSaved)) {
       pendingByKey.delete(key);
-      emitLessonSaveStatus({ kind: "year", studentId, year, status: "saved" });
+      maybeEmitSaved(key, studentId, year);
       return;
     }
 
@@ -149,7 +161,7 @@ async function flushKey(key: string, studentId: string, year: number): Promise<v
         pendingByKey.delete(key);
       }
       if (!pendingByKey.has(key)) {
-        emitLessonSaveStatus({ kind: "year", studentId, year, status: "saved" });
+        maybeEmitSaved(key, studentId, year);
         return;
       }
     } catch (error) {
@@ -164,13 +176,12 @@ async function runFlush(key: string, studentId: string, year: number): Promise<v
   const run = () => flushKey(key, studentId, year);
   const prev = inFlightByKey.get(key);
   const chain = prev ? prev.then(run, run) : run();
-  inFlightByKey.set(
-    key,
-    chain.finally(() => {
-      if (inFlightByKey.get(key) === chain) inFlightByKey.delete(key);
-    }),
-  );
-  await chain;
+  const tracked = chain.finally(() => {
+    if (inFlightByKey.get(key) === tracked) inFlightByKey.delete(key);
+    maybeEmitSaved(key, studentId, year);
+  });
+  inFlightByKey.set(key, tracked);
+  await tracked;
 }
 
 /** Debounced cloud save; pass `dirtyFields` so only changed JSON columns are upserted. */

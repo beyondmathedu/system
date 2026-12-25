@@ -3,7 +3,9 @@ import {
   attendanceRecordDelta,
   buildAttendancePatchFromKeys,
   buildLessonYearStateUpsertRow,
+  hasAttendancePatchChanges,
   lessonYearStateFieldsUnchanged,
+  mergeOverridesPatch,
 } from "@/lib/lessonYearStatePatchCore";
 import {
   DEFAULT_LESSON_YEAR_STATE,
@@ -70,5 +72,23 @@ describe("lesson year state patch upsert", () => {
     expect(attendanceRecordDelta({ a: false, b: true }, {})).toEqual({ b: true });
     expect(attendanceRecordDelta({ a: true }, { a: false })).toEqual({ a: true });
     expect(attendanceRecordDelta({ a: true }, { a: true })).toEqual({});
+  });
+
+  it("does not call the attendance RPC with an empty patch", () => {
+    expect(hasAttendancePatchChanges({})).toBe(false);
+    expect(hasAttendancePatchChanges({ "regular:x": true })).toBe(true);
+  });
+
+  it("merges a lesson summary into a room-overridden slot without losing the room", () => {
+    const key = "slot:1797582434319-1:2026-12-25";
+    expect(
+      mergeOverridesPatch(
+        { [key]: { room: "M前" }, "slot:other:2026-12-25": { tutor: "Li" } },
+        { [key]: { lessonSummary: "ETQ Quadrilaterals LQ" } },
+      ),
+    ).toEqual({
+      [key]: { room: "M前", lessonSummary: "ETQ Quadrilaterals LQ" },
+      "slot:other:2026-12-25": { tutor: "Li" },
+    });
   });
 });
