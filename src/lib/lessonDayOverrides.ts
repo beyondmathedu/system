@@ -115,15 +115,18 @@ export function readLessonOverrideField(
 }
 
 /**
- * Old materialize copied date-wide tutor/summary onto every slot that also got room.
+ * Recover unique legacy date-wide / tutor-only tutor & summary values onto a
+ * single room-bearing makeup/extra slot (`rs:` / `ex:`), as Band makeup often
+ * kept only `{ room }` after older migrations wiped its tutor/summary.
  *
- * - Regular room-bearing slots: drop tutor/summary so Room Slot Tutor (Pammi @ Hope)
- *   can apply — those fields were smeared when splitting a date-wide override.
- * - Reschedule/Extra (`rs:` / `ex:`) room-bearing slots: keep tutor/summary. A Band
- *   room-only edit must still retain the date-wide Li + note on that makeup row.
- * - Do NOT strip tutor-only overrides (no `room`) on the same date. Classroom
- *   `/rooms` saves `{ tutor }` without room; wiping those when any room override
- *   exists made tutors flip to TBD after the next save/load.
+ * IMPORTANT: Regular room-bearing slots are intentionally NEVER stripped of
+ * `tutor` or `lessonSummary`. Modern room/summary editors write per-slot values
+ * onto keys that can also carry `{ room }` (e.g. a same-day room change plus a
+ * typed summary). Stripping those fields on every read/write silently deleted
+ * the user's lesson summary whenever a slot had a room override.
+ *
+ * Tutor-only siblings (no `room`) are also left untouched — Classroom `/rooms`
+ * saves `{ tutor }` without room, so wiping those made tutors flip to TBD.
  */
 export function scrubSmearedTutorFromRoomBearingSlotOverrides(
   overrides: Record<string, LessonDayOverride>,
@@ -139,45 +142,24 @@ export function scrubSmearedTutorFromRoomBearingSlotOverrides(
     recoveredByDate.set(dateIso, bucket);
   };
 
+  // Harvest tutor/summary from legacy date-wide keys and tutor-only siblings
+  // (no `room`). Do NOT harvest from regular room-bearing slots — those hold
+  // explicit per-slot values, not a date-wide smear to replay onto makeup.
   for (const [key, raw] of Object.entries(next)) {
-    if (!isLessonOverrideSlotKey(key)) continue;
     const ov = asOverrideEntry(raw);
     if (!ov) continue;
     const parsed = parseLessonOverrideSlotKey(key);
-    if (!parsed) continue;
-    const hasRoom = Boolean(String(ov.room ?? "").trim());
+    const dateIso = parsed?.dateIso ?? (ISO_DATE_RE.test(key) ? key : null);
+    if (!dateIso) continue;
+    if (parsed && String(ov.room ?? "").trim()) continue;
 
-    const isMakeupOrExtra =
-      parsed.scheduleRuleId.startsWith(LESSON_OVERRIDE_RESCHEDULE_ID_PREFIX) ||
-      parsed.scheduleRuleId.startsWith(LESSON_OVERRIDE_EXTRA_ID_PREFIX);
-    if (!hasRoom || isMakeupOrExtra) continue;
-    if (ov.tutor == null && ov.lessonSummary == null) continue;
     rememberSmear(
-      parsed.dateIso,
+      dateIso,
       String(ov.tutor ?? "").trim(),
       ov.lessonSummary !== undefined ? String(ov.lessonSummary) : "",
     );
-    const cleaned: LessonDayOverride = { ...ov };
-    delete cleaned.tutor;
-    delete cleaned.lessonSummary;
-    next[key] = cleaned;
-    changed = true;
   }
 
-  // Harvest tutor/summary from tutor-only siblings for makeup recovery — do not delete.
-  // Classroom room-page assignments live in those `{ tutor }` keys.
-  for (const [key, raw] of Object.entries(next)) {
-    const parsed = parseLessonOverrideSlotKey(key);
-    if (!parsed) continue;
-    const ov = asOverrideEntry(raw);
-    if (!ov || String(ov.room ?? "").trim()) continue;
-    const tutor = String(ov.tutor ?? "").trim();
-    const summary = ov.lessonSummary !== undefined ? String(ov.lessonSummary) : "";
-    if (!tutor && !summary) continue;
-    rememberSmear(parsed.dateIso, tutor, summary);
-  }
-
-  // Band makeup often kept only `{ room }` after an older scrub wiped tutor/summary.
   // Re-attach the unique smeared tutor/summary onto that single rs:/ex: room slot.
   for (const [dateIso, bucket] of recoveredByDate) {
     const uniqueTutors = [...new Set(bucket.tutors)];

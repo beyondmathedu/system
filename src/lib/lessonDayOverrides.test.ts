@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { normalizeYearStateRoomsForStorage } from "./lessonYearStatePatchCore";
+import { DEFAULT_LESSON_YEAR_STATE } from "./lessonYearStateShared";
 import {
   clearLessonSlotOrDateOverride,
   lessonOverrideIdForRow,
@@ -91,6 +93,26 @@ describe("lessonDayOverrides", () => {
       tutor: "Li",
       lessonSummary: "CIA quadratic\nQuadratic II QT",
     });
+  });
+
+  it("keeps explicit per-slot tutor/summary even when the slot has a room override", () => {
+    const overrides = {
+      [lessonOverrideSlotKey("1796196547715-2", "2026-12-25")]: {
+        room: "M前",
+        lessonSummary: "RTDSE Polynomails LQ",
+      },
+      [lessonOverrideSlotKey("1797582434319-1", "2026-12-25")]: {
+        room: "M前",
+        lessonSummary: "ETQ Quadrilaterals LQ",
+      },
+    };
+    expect(scrubSmearedTutorFromRoomBearingSlotOverrides(overrides)).toEqual(overrides);
+    expect(
+      normalizeYearStateRoomsForStorage({
+        ...DEFAULT_LESSON_YEAR_STATE,
+        overrides,
+      }).overrides,
+    ).toEqual(overrides);
   });
 
   it("keeps Classroom tutor-only overrides when the same date has a room makeup", () => {
