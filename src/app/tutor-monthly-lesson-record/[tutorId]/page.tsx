@@ -10,6 +10,7 @@ import { getViewerContext } from "@/lib/authz";
 import { formatGradeDisplay } from "@/lib/grade";
 import { monthEndIsoDate } from "@/lib/inferStudentGrade";
 import { readYmParts } from "@/lib/intlFormatParts";
+import { clampPickerYear } from "@/lib/pickerYearBounds";
 import { loadLatestTutorRates, loadPayrollSettings } from "@/lib/payrollSettings";
 import { redirectTutorAwayFromAdminPages } from "@/lib/requireTutorRoomOnly";
 import { fetchTutorMonthLessonRows } from "@/lib/roomScheduleAggregate";
@@ -82,7 +83,7 @@ export default async function TutorMonthlyLessonRecordDetailPage({ params, searc
   const tutorId = decodeURIComponent(rawId);
   const sp = searchParams ? await searchParams : {};
   const { y: defY, m: defM } = hkTodayYm();
-  const year = Math.min(2035, Math.max(2020, Number(sp.year) || defY));
+  const year = clampPickerYear(Number(sp.year) || defY);
   const month = Math.min(12, Math.max(1, Number(sp.month) || defM));
 
   const entry = await fetchTutorNavEntryById(tutorId);
