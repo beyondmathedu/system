@@ -2,7 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getViewerContext } from "@/lib/authz";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
+import { SCHEDULE_CACHE_EXPIRE_PROFILE, SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
 import { replaceStudentFeePriceTables } from "@/lib/studentFeeTierSettings";
 import { coerceFeePriceTables, type FeePriceTable } from "@/lib/studentFeePriceTables";
 
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     );
   }
 
-  revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, "max");
+  revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, SCHEDULE_CACHE_EXPIRE_PROFILE);
 
   return NextResponse.json({ ok: true, count: tables.length });
 }

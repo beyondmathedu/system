@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getViewerContext } from "@/lib/authz";
 import {
   resolveScheduleCacheTags,
+  SCHEDULE_CACHE_EXPIRE_PROFILE,
   type ScheduleCacheScope,
 } from "@/lib/scheduleCacheTags";
 
@@ -41,7 +42,9 @@ export async function POST(request: NextRequest) {
   }
 
   for (const tag of resolveScheduleCacheTags(scope)) {
-    revalidateTag(tag, "max");
+    // Immediate expiration (not "max" SWR) so a browser refresh after saving a
+    // lesson summary reads fresh data from Supabase on the very next request.
+    revalidateTag(tag, SCHEDULE_CACHE_EXPIRE_PROFILE);
   }
 
   return NextResponse.json({ ok: true, scope });

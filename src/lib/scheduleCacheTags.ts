@@ -1,11 +1,22 @@
 /** Tags for `unstable_cache` — invalidate via `/api/revalidate-schedule-cache` or after saves. */
-export const SCHEDULE_CACHE_TAG_AGGREGATES = "bm-schedule-aggregates-v2";
-export const SCHEDULE_CACHE_TAG_DAY_TIMETABLE = "bm-day-timetable-v2";
-export const SCHEDULE_CACHE_TAG_HOME = "bm-home-dashboard-v2";
+export const SCHEDULE_CACHE_TAG_AGGREGATES = "bm-schedule-aggregates-v3";
+export const SCHEDULE_CACHE_TAG_DAY_TIMETABLE = "bm-day-timetable-v3";
+export const SCHEDULE_CACHE_TAG_HOME = "bm-home-dashboard-v3";
 export const SCHEDULE_CACHE_TAG_STUDENT_PROGRESS = "bm-student-progress-v1";
 export const SCHEDULE_CACHE_TAG_CLASSROOMS = "bm-classrooms-v1";
 /** Bump when fee paid rows are corrected out-of-band so SSR bootstrap cannot keep stale Tuition Paid. */
-export const SCHEDULE_CACHE_TAG_FEE_RECORD = "bm-fee-record-v14";
+export const SCHEDULE_CACHE_TAG_FEE_RECORD = "bm-fee-record-v15";
+
+/**
+ * Immediate-expiry profile for Route Handlers calling `revalidateTag`.
+ *
+ * Next.js 16's `"max"` profile is stale-while-revalidate: the next page load
+ * still receives the OLD cached HTML while fresh data is fetched in the
+ * background. With nested `unstable_cache` layers that stale value can even be
+ * re-cached, so a lesson summary saved in Supabase stays invisible after
+ * refresh. `{ expire: 0 }` forces a blocking cache miss on the next read.
+ */
+export const SCHEDULE_CACHE_EXPIRE_PROFILE = { expire: 0 } as const;
 
 /**
  * Soft TTL (seconds) for Data Cache. Writes still purge matching tags immediately,
