@@ -12,6 +12,7 @@ import {
   resolveFeeMonthFromZohoLine,
   zohoLineItemDescriptionText,
 } from "@/lib/zohoFeeMonthParse";
+import { resolveFeeYearFromReceiptDate } from "@/lib/zohoFeeYearResolve";
 import {
   isTopUpTuitionLineItem,
   isTuitionLineItem as isTuitionLineItemLib,
@@ -39,6 +40,7 @@ import {
 import {
   mergeZohoBatchTotals,
   monthAmountMapFromKeyMap,
+  parseYearMonthKey,
   type MonthAmountMap,
 } from "@/lib/zohoSyncAccumulate";
 
@@ -350,6 +352,12 @@ async function getZohoAccessToken(): Promise<string> {
   return getZohoAccessTokenCached();
 }
 
+function receiptDateYear(receipt: Record<string, unknown>): number | null {
+  const d = String(receipt.date ?? receipt.receipt_date ?? "").trim();
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(d);
+  return m ? Number(m[1]) : null;
+}
+
 function monthFromReceiptDate(receipt: Record<string, unknown>, targetYear: number): number | null {
   const d = String(receipt.date ?? receipt.receipt_date ?? "").trim();
   const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(d);
@@ -499,10 +507,15 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json().catch(() => ({}))) as SyncRequestBody;
-    const year = Number(body?.year);
-    if (!Number.isFinite(year) || year < 2020 || year > 2035) {
+    const sheetYear = Number(body?.year);
+    if (!Number.isFinite(sheetYear) || sheetYear < 2020 || sheetYear > 2035) {
       return NextResponse.json({ ok: false, error: "invalid_year" }, { status: 400 });
     }
+    // A sync for sheet 2027/01 can legitimately write Dec 2026 paid amounts
+    // (receipts dated Jan 2027 paying "Dec" tuition) and clear stale months
+    // in either neighbouring calendar year.
+    const crossYearUpsertYears = [sheetYear - 1, sheetYear, sheetYear + 1];
+    const upsertYearsSet = new Set(crossYearUpsertYears);
     const targetMonth = Number(body?.month);
     if (!Number.isFinite(targetMonth) || targetMonth < 1 || targetMonth > 12) {
       return NextResponse.json({ ok: false, error: "invalid_month" }, { status: 400 });
@@ -569,7 +582,7 @@ export async function POST(request: Request) {
     // Default / UI Sync: full calendar year so Jul-dated "Aug Fri" lines are always included.
     // fullYear:false keeps the shorter 1 Jan → target+1 window.
     const widenWindow = body?.fullYear !== false;
-    const { dateStart, dateEnd } = buildZohoSyncWindow(year, targetMonth, widenWindow);
+    const { dateStart, dateEnd } = buildZohoSyncWindow(sheetYear, targetMonth, widenWindow);
     const receipts = await fetchAllReceipts(accessToken, orgId, dateStart, dateEnd);
     let detailCalls = 0;
     let skippedDetailByLimit = 0;
@@ -578,8 +591,8 @@ export async function POST(request: Request) {
     let detailFetchError = 0;
     const detailErrorSamples: string[] = [];
 
-    const lessonsByStudentMonth = new Map<string, number>();
-    const amountByStudentMonth = new Map<string, number>();
+    const lessonsByStudentYearMonth = new Map<string, number>();
+    const amountByStudentYearMonth = new Map<string, number>();
     /** Per-student receipt summaries (with receipt-level discounts) for cross-receipt reconciliation. */
     const receiptSummariesByStudentId = new Map<string, ZohoReceiptTuitionSummary[]>();
     /** Debug samples of receipts superseded by a "之前交了" discount. */
@@ -629,8 +642,8 @@ export async function POST(request: Request) {
     // loop without timing out (~1500 receipts × detail). Prefer receipts near the sheet month.
     // Tie-break by date then id so detailOffset resume stays stable for the same targetMonth.
     matchedReceipts.sort((a, b) => {
-      const da = receiptMonthDistance(a.receipt, year, targetMonth);
-      const db = receiptMonthDistance(b.receipt, year, targetMonth);
+      const da = receiptMonthDistance(a.receipt, sheetYear, targetMonth);
+      const db = receiptMonthDistance(b.receipt, sheetYear, targetMonth);
       if (da !== db) return da - db;
       const dateCmp = String(b.receipt.date ?? "").localeCompare(String(a.receipt.date ?? ""));
       if (dateCmp !== 0) return dateCmp;
@@ -684,11 +697,11 @@ export async function POST(request: Request) {
     });
 
     for (const { studentId, lineItems, receiptNet, activeReceipt } of withItems) {
-      type ParsedLine = { month: number; lessonCount: number; gross: number; net: number };
+      type ParsedLine = { year: number; month: number; lessonCount: number; gross: number; net: number };
       const parsed: ParsedLine[] = [];
       let nonMathGross = 0;
       const receiptNotes = String(activeReceipt.notes ?? activeReceipt.note ?? "");
-      const receiptMonthFallback = monthFromReceiptDate(activeReceipt, year);
+      const receiptMonthFallback = monthFromReceiptDate(activeReceipt, sheetYear);
 
       for (const li of lineItems) {
         totalLineItems += 1;
@@ -712,6 +725,10 @@ export async function POST(request: Request) {
           skippedNoMonthLineItems += 1;
           continue;
         }
+        // Resolve calendar year from the receipt date relative to the school
+        // academic year (Sep–Aug). Jan 2027 "Dec" → Dec 2026, Dec 2026 "1月" → Jan 2027.
+        const year = resolveFeeYearFromReceiptDate(activeReceipt, month, sheetYear);
+        const key = `${studentId}:${year}:${month}`;
         parsedMonthLineItems += 1;
         // Tuition Paid = Zoho Amount column (not receipt Total / discount allocation).
         const gross = lineItemGrossHkd(liRec);
@@ -729,8 +746,8 @@ export async function POST(request: Request) {
           skippedZeroQuantity += 1;
           continue;
         }
-        parsed.push({ month, lessonCount: lessons, gross, net });
-        zohoMatchedKeys.add(`${studentId}:${month}`);
+        parsed.push({ year, month, lessonCount: lessons, gross, net });
+        zohoMatchedKeys.add(key);
       }
 
       // If every tuition line landed on a different month than the receipt date,
@@ -738,7 +755,8 @@ export async function POST(request: Request) {
       if (parsed.length > 0 && receiptMonthFallback) {
         const resolvedMonths = new Set(parsed.map((row) => row.month));
         if (!resolvedMonths.has(receiptMonthFallback)) {
-          staleReceiptDateKeys.add(`${studentId}:${receiptMonthFallback}`);
+          const receiptYear = receiptDateYear(activeReceipt) ?? sheetYear;
+          staleReceiptDateKeys.add(`${studentId}:${receiptYear}:${receiptMonthFallback}`);
         }
       }
 
@@ -747,19 +765,19 @@ export async function POST(request: Request) {
         receiptNet > 0 ? Math.max(0, Math.round((receiptNet - nonMathGross) * 100) / 100) : 0;
       if (parsed.length > 0 && mathOnlyNet <= 0 && totalNet <= 0) {
         for (const row of parsed) {
-          zohoMissingNetKeys.add(`${studentId}:${row.month}`);
+          zohoMissingNetKeys.add(`${studentId}:${row.year}:${row.month}`);
         }
       }
 
       // Tuition Paid = each line's Amount. Do not scale by receipt Total.
       for (const row of parsed) {
         const paid = row.net;
-        const key = `${studentId}:${row.month}`;
+        const key = `${studentId}:${row.year}:${row.month}`;
         if (row.lessonCount > 0) {
-          lessonsByStudentMonth.set(key, (lessonsByStudentMonth.get(key) ?? 0) + row.lessonCount);
+          lessonsByStudentYearMonth.set(key, (lessonsByStudentYearMonth.get(key) ?? 0) + row.lessonCount);
         }
         if (paid > 0) {
-          amountByStudentMonth.set(key, (amountByStudentMonth.get(key) ?? 0) + paid);
+          amountByStudentYearMonth.set(key, (amountByStudentYearMonth.get(key) ?? 0) + paid);
         }
       }
 
@@ -774,6 +792,7 @@ export async function POST(request: Request) {
           receiptId: receiptId || `${studentId}:${receiptMonthFallback ?? 0}:${parsed.length}`,
           date: String(activeReceipt.date ?? activeReceipt.receipt_date ?? ""),
           lines: parsed.map((row) => ({
+            year: row.year,
             month: row.month,
             amount: row.gross,
             lessons: row.lessonCount,
@@ -786,16 +805,17 @@ export async function POST(request: Request) {
       }
     }
 
-    const batchDeltaAmounts = monthAmountMapFromKeyMap(amountByStudentMonth);
-    const batchDeltaLessons = monthAmountMapFromKeyMap(lessonsByStudentMonth);
+    const batchDeltaAmounts = monthAmountMapFromKeyMap(amountByStudentYearMonth, sheetYear);
+    const batchDeltaLessons = monthAmountMapFromKeyMap(lessonsByStudentYearMonth, sheetYear);
 
     /**
      * Receipt-level "之前交了" discounts supersede the earlier receipt they paid
      * for. Reconcile across ALL receipts seen so far (prior batches + this one)
      * so the affected month is not counted twice.
      *
-     * Returns per-student-month corrected values; only students whose receipts
-     * were superseded are affected.
+    /**
+     * Returns per-student-year-month corrected values; only students whose
+     * receipts were superseded are affected. Keys use `studentId:year:month`.
      */
     const computeReceiptReconciliation = (
       allSummaries: Map<string, ZohoReceiptTuitionSummary[]>,
@@ -805,14 +825,17 @@ export async function POST(request: Request) {
         if (!summaries?.length) continue;
         const result = reconcileStudentTuition(summaries);
         if (result.supersededReceiptIds.length === 0) continue;
-        for (const month of result.adjustedMonths) {
-          adjustments.set(`${studentId}:${month}`, {
-            paid: result.paidByMonth[month] ?? null,
-            lessons: result.lessonsByMonth[month] ?? 0,
+        for (const key of result.adjustedYearMonths) {
+          const [yStr, mStr] = key.split(":");
+          const adjustedYear = Number(yStr);
+          const month = Number(mStr);
+          adjustments.set(`${studentId}:${key}`, {
+            paid: result.paidByYearMonth[adjustedYear]?.[month] ?? null,
+            lessons: result.lessonsByYearMonth[adjustedYear]?.[month] ?? 0,
           });
         }
         supersededReceiptSamples.push(
-          `${studentId}:${result.supersededReceiptIds.join(",")}→months${result.adjustedMonths.join(",")}`,
+          `${studentId}:${result.supersededReceiptIds.join(",")}→${result.adjustedYearMonths.join(",")}`,
         );
       }
       return adjustments;
@@ -837,7 +860,7 @@ export async function POST(request: Request) {
      * a server restart), which keeps the per-batch payload small.
      */
     const summaryCacheKey = zohoReceiptSummaryCacheKey({
-      year,
+      year: sheetYear,
       month: targetMonth,
       studentScope: requestedStudentIds?.length
         ? requestedStudentIds.slice().sort().join(",")
@@ -938,11 +961,13 @@ export async function POST(request: Request) {
     if (batching && syncDone) {
       const finalAmounts = mergeZohoBatchTotals(
         body?.priorAccumulatedAmounts,
-        amountByStudentMonth,
+        amountByStudentYearMonth,
+        sheetYear,
       );
       const finalLessons = mergeZohoBatchTotals(
         body?.priorAccumulatedLessons,
-        lessonsByStudentMonth,
+        lessonsByStudentYearMonth,
+        sheetYear,
       );
 
       const finalizeStudentIds = Array.from(touchedStudentIds);
@@ -952,16 +977,17 @@ export async function POST(request: Request) {
             .select(
               "student_id, year, month, submitted_amount, submitted_lesson_count, lesson_unit_price, fee_pricing_grade",
             )
-            .eq("year", year)
+            .in("year", crossYearUpsertYears)
             .in("student_id", finalizeStudentIds)
             .returns<ExistingFeeRow[]>()
         : { data: [] as ExistingFeeRow[] };
       const existingFinalizeMap = new Map<string, ExistingFeeRow>();
       for (const row of existingFinalize ?? []) {
         const sid = String(row.student_id ?? "");
+        const yr = Number(row.year ?? 0);
         const mo = Number(row.month ?? 0);
-        if (!sid || !mo) continue;
-        existingFinalizeMap.set(`${sid}:${mo}`, row);
+        if (!sid || !yr || !mo) continue;
+        existingFinalizeMap.set(`${sid}:${yr}:${mo}`, row);
       }
 
       const upserts: Array<{
@@ -973,7 +999,6 @@ export async function POST(request: Request) {
         updated_at: string;
       }> = [];
       const clearedStaleMonths: string[] = [];
-      const nowIso = new Date().toISOString();
 
       // Reconcile cross-receipt "之前交了" discounts before writing, so a month
       // is never charged twice for the same lessons.
@@ -991,39 +1016,69 @@ export async function POST(request: Request) {
         }
       }
 
+      const finalizeKeys = new Set<string>([
+        ...Array.from(finalAmounts.keys()),
+        ...Array.from(finalLessons.keys()),
+      ]);
       for (const student_id of finalizeStudentIds) {
-        for (let month = 1; month <= 12; month += 1) {
-          const key = `${student_id}:${month}`;
-          let submitted = finalAmounts.get(key) ?? 0;
-          const lessonCount = finalLessons.get(key) ?? 0;
-          const existingRow = existingFinalizeMap.get(key);
-          const existingAmt = Number(existingRow?.submitted_amount ?? 0) || 0;
-          if (submitted <= 0 && lessonCount > 0) {
-            const gradeFor = gradeForFeePricing(
-              gradeByStudentId.get(student_id) ?? "",
-              year,
-              month,
-              existingRow?.fee_pricing_grade ?? "",
-            );
-            const tier = resolveFeeTierSettingsForStudent(feeTierBundle, student_id, year, month);
-            submitted =
-              Math.round(
-                sumSlotTuitionHkdByLessonCount({ lessonCount, gradeFor, feeTierSettings: tier }) *
-                  100,
-              ) / 100;
-          }
-          if (existingAmt > 0.005 && submitted <= 0 && lessonCount <= 0) {
-            clearedStaleMonths.push(`${student_id}:${month}:was$${existingAmt}`);
-          }
-          upserts.push({
-            student_id,
-            year,
-            month,
-            submitted_amount: Math.round(submitted * 100) / 100,
-            submitted_lesson_count: lessonCount > 0 ? lessonCount : null,
-            updated_at: nowIso,
-          });
+        finalizeKeys.add(`${student_id}:${sheetYear}:${targetMonth}`);
+      }
+      for (const [key, row] of existingFinalizeMap) {
+        const parsed = parseYearMonthKey(key);
+        if (!parsed || !touchedStudentIds.has(parsed.studentId)) continue;
+        if (Number(row.submitted_amount ?? 0) > 0.005) {
+          finalizeKeys.add(key);
         }
+      }
+      const nowIso = new Date().toISOString();
+      for (const key of finalizeKeys) {
+        const parsed = parseYearMonthKey(key);
+        if (!parsed) continue;
+        const { studentId: student_id, year, month } = parsed;
+        if (year != null && !upsertYearsSet.has(year)) continue;
+        const sheetYearForKey = year ?? sheetYear;
+        let submitted = finalAmounts.get(key) ?? 0;
+        const lessonCount = finalLessons.get(key) ?? 0;
+        const existingRow = existingFinalizeMap.get(key);
+        const existingAmt = Number(existingRow?.submitted_amount ?? 0) || 0;
+        if (submitted <= 0 && lessonCount > 0) {
+          const gradeFor = gradeForFeePricing(
+            gradeByStudentId.get(student_id) ?? "",
+            sheetYearForKey,
+            month,
+            existingRow?.fee_pricing_grade ?? "",
+          );
+          const tier = resolveFeeTierSettingsForStudent(
+            feeTierBundle,
+            student_id,
+            sheetYearForKey,
+            month,
+          );
+          submitted =
+            Math.round(
+              sumSlotTuitionHkdByLessonCount({ lessonCount, gradeFor, feeTierSettings: tier }) *
+                100,
+            ) / 100;
+        }
+        if (existingAmt > 0.005 && submitted <= 0 && lessonCount <= 0) {
+          clearedStaleMonths.push(`${student_id}:${sheetYearForKey}:${month}:was$${existingAmt}`);
+        }
+        if (
+          submitted <= 0 &&
+          lessonCount <= 0 &&
+          existingAmt <= 0.005 &&
+          !(upsertYearsSet.has(year ?? sheetYear))
+        ) {
+          continue;
+        }
+        upserts.push({
+          student_id,
+          year: sheetYearForKey,
+          month,
+          submitted_amount: Math.round(submitted * 100) / 100,
+          submitted_lesson_count: lessonCount > 0 ? lessonCount : null,
+          updated_at: nowIso,
+        });
       }
 
       if (upserts.length > 0) {
@@ -1129,8 +1184,8 @@ export async function POST(request: Request) {
     const studentIds = Array.from(
       new Set([
         ...Array.from(touchedStudentIds),
-        ...Array.from(lessonsByStudentMonth.keys()).map((k) => k.split(":")[0]),
-        ...Array.from(amountByStudentMonth.keys()).map((k) => k.split(":")[0]),
+        ...Array.from(lessonsByStudentYearMonth.keys()).map((k) => k.split(":")[0]),
+        ...Array.from(amountByStudentYearMonth.keys()).map((k) => k.split(":")[0]),
         ...Array.from(staleReceiptDateKeys).map((k) => k.split(":")[0]),
       ]),
     );
@@ -1140,7 +1195,7 @@ export async function POST(request: Request) {
           .select(
             "student_id, year, month, submitted_amount, submitted_lesson_count, lesson_unit_price, fee_pricing_grade",
           )
-          .eq("year", year)
+          .in("year", crossYearUpsertYears)
           .in("student_id", studentIds)
           .returns<ExistingFeeRow[]>()
       : { data: [] as ExistingFeeRow[] };
@@ -1156,9 +1211,10 @@ export async function POST(request: Request) {
     >();
     for (const row of existing ?? []) {
       const sid = String(row.student_id ?? "");
+      const yr = Number(row.year ?? 0);
       const mo = Number(row.month ?? 0);
-      if (!sid || !mo) continue;
-      existingMap.set(`${sid}:${mo}`, {
+      if (!sid || !yr || !mo) continue;
+      existingMap.set(`${sid}:${yr}:${mo}`, {
         submitted_amount: Number(row.submitted_amount ?? 0) || 0,
         submitted_lesson_count: Number(row.submitted_lesson_count ?? 0) || 0,
         lesson_unit_price:
@@ -1172,17 +1228,17 @@ export async function POST(request: Request) {
     // Single-shot sync: clear paid months Zoho no longer attributes for matched students.
     if (widenWindow) {
       for (const [key, row] of existingMap) {
-        const sid = key.split(":")[0] ?? "";
-        if (!touchedStudentIds.has(sid)) continue;
+        const parsed = parseYearMonthKey(key);
+        if (!parsed || !touchedStudentIds.has(parsed.studentId)) continue;
         if (zohoMatchedKeys.has(key)) continue;
         if ((row.submitted_amount ?? 0) > 0.005) {
-          lessonsByStudentMonth.set(key, lessonsByStudentMonth.get(key) ?? 0);
+          lessonsByStudentYearMonth.set(key, lessonsByStudentYearMonth.get(key) ?? 0);
         }
       }
     } else {
       for (const key of staleReceiptDateKeys) {
         if (zohoMatchedKeys.has(key)) continue;
-        lessonsByStudentMonth.set(key, lessonsByStudentMonth.get(key) ?? 0);
+        lessonsByStudentYearMonth.set(key, lessonsByStudentYearMonth.get(key) ?? 0);
       }
     }
 
@@ -1197,8 +1253,8 @@ export async function POST(request: Request) {
     const skippedPreserveExisting: string[] = [];
     const clearedStaleMonths: string[] = [];
     const allKeys = new Set([
-      ...Array.from(lessonsByStudentMonth.keys()),
-      ...Array.from(amountByStudentMonth.keys()),
+      ...Array.from(lessonsByStudentYearMonth.keys()),
+      ...Array.from(amountByStudentYearMonth.keys()),
       ...Array.from(staleReceiptDateKeys),
     ]);
 
@@ -1207,24 +1263,27 @@ export async function POST(request: Request) {
     const singleShotReconciliation = computeReceiptReconciliation(persistSummaryCache());
     for (const [key, adj] of singleShotReconciliation) {
       if (adj.paid == null) {
-        amountByStudentMonth.delete(key);
+        amountByStudentYearMonth.delete(key);
       } else {
-        amountByStudentMonth.set(key, adj.paid);
+        amountByStudentYearMonth.set(key, adj.paid);
       }
       if (adj.lessons > 0) {
-        lessonsByStudentMonth.set(key, adj.lessons);
+        lessonsByStudentYearMonth.set(key, adj.lessons);
       } else {
-        lessonsByStudentMonth.delete(key);
+        lessonsByStudentYearMonth.delete(key);
       }
       allKeys.add(key);
     }
 
     const nowIso = new Date().toISOString();
     for (const key of allKeys) {
-      const [student_id, mStr] = key.split(":");
-      const month = Number(mStr);
-      const lessonCount = lessonsByStudentMonth.get(key) ?? 0;
-      let submitted = amountByStudentMonth.get(key) ?? 0;
+      const parsed = parseYearMonthKey(key);
+      if (!parsed) continue;
+      const { studentId: student_id, year, month } = parsed;
+      const rowYear = year ?? sheetYear;
+      if (!upsertYearsSet.has(rowYear)) continue;
+      const lessonCount = lessonsByStudentYearMonth.get(key) ?? 0;
+      let submitted = amountByStudentYearMonth.get(key) ?? 0;
       const existingRow = existingMap.get(key);
       const existingAmt = Number(existingRow?.submitted_amount ?? 0) || 0;
       const touched = touchedStudentIds.has(student_id);
@@ -1234,13 +1293,13 @@ export async function POST(request: Request) {
       // for matched students that Zoho no longer attributes (fixes Jul swallowing Aug).
       // Otherwise preserve non-zero amounts when Zoho did not touch that month.
       if (
-        month !== targetMonth &&
+        !(rowYear === sheetYear && month === targetMonth) &&
         existingAmt > 0.005 &&
         !zohoTouchedMonth &&
         !(widenWindow && touched) &&
         !staleReceiptDateKeys.has(key)
       ) {
-        skippedPreserveExisting.push(`${student_id}:${month}:keep$${existingAmt}`);
+        skippedPreserveExisting.push(`${student_id}:${rowYear}:${month}:keep$${existingAmt}`);
         continue;
       }
       if (submitted <= 0 && lessonCount > 0) {
@@ -1249,11 +1308,11 @@ export async function POST(request: Request) {
         }
         const gradeFor = gradeForFeePricing(
           gradeByStudentId.get(student_id) ?? "",
-          year,
+          rowYear,
           month,
           existingRow?.fee_pricing_grade ?? "",
         );
-        const tier = resolveFeeTierSettingsForStudent(feeTierBundle, student_id, year, month);
+        const tier = resolveFeeTierSettingsForStudent(feeTierBundle, student_id, rowYear, month);
         submitted =
           Math.round(
             sumSlotTuitionHkdByLessonCount({ lessonCount, gradeFor, feeTierSettings: tier }) * 100,
@@ -1263,12 +1322,12 @@ export async function POST(request: Request) {
         const clearPaid =
           existingAmt > 0.005 &&
           (staleReceiptDateKeys.has(key) || (widenWindow && touched));
-        const clearSheetMonth = month === targetMonth;
+        const clearSheetMonth = rowYear === sheetYear && month === targetMonth;
         if (!clearPaid && !clearSheetMonth) continue;
-        if (clearPaid) clearedStaleMonths.push(`${student_id}:${month}:was$${existingAmt}`);
+        if (clearPaid) clearedStaleMonths.push(`${student_id}:${rowYear}:${month}:was$${existingAmt}`);
         upserts.push({
           student_id,
-          year,
+          year: rowYear,
           month,
           submitted_amount: 0,
           submitted_lesson_count: null,
@@ -1278,7 +1337,7 @@ export async function POST(request: Request) {
       }
       upserts.push({
         student_id,
-        year,
+        year: rowYear,
         month,
         submitted_amount: Math.round(submitted * 100) / 100,
         submitted_lesson_count: lessonCount > 0 ? lessonCount : null,

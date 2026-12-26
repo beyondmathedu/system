@@ -101,6 +101,7 @@ export function stripExtendedMathsFooterCells(sheet: ProgressSheet): ProgressShe
 }
 
 export const DEFAULT_YEAR_GRADE_THRESHOLDS: Record<number, number[]> = {
+  2027: [0, 33, 49, 62, 74, 83, 90],
   2026: [0, 33, 49, 62, 74, 83, 90],
   2025: [0, 33, 49, 62, 74, 83, 90],
   2024: [0, 33, 51, 76, 83, 89, 95],
@@ -368,6 +369,17 @@ export function buildProgressPayloadFromSheets(
         ...parseCutOffThresholds([loadedCutOffSheet.headers, ...loadedCutOffSheet.rows]),
       }
     : { ...DEFAULT_YEAR_GRADE_THRESHOLDS };
+
+  // A newly published exam year (e.g. 2027) may not be in the uploaded Cut-off
+  // sheet yet. Fall back to the most recent known year's thresholds so F.6
+  // grade columns still render instead of "-", while any parsed Cut-off year
+  // and the historical defaults keep precedence.
+  const latestKnownYear = Math.max(...Object.keys(yearGradeThresholds).map(Number));
+  for (let year = latestKnownYear + 1; year <= new Date().getFullYear() + 1; year += 1) {
+    if (!yearGradeThresholds[year]) {
+      yearGradeThresholds[year] = [...(yearGradeThresholds[latestKnownYear] ?? [])];
+    }
+  }
 
   return {
     sheets: parsed,

@@ -81,11 +81,12 @@ export function buildZohoReceiptTuitionSummary(params: {
     total,
     discount,
     discountKind,
-    lines: lines.map((l) => ({
-      month: l.month,
-      amount: Math.round((Number(l.amount) || 0) * 100) / 100,
-      lessons: Math.max(0, Number(l.lessons) || 0),
-    })),
+      lines: lines.map((l) => ({
+        year: l.year,
+        month: l.month,
+        amount: Math.round((Number(l.amount) || 0) * 100) / 100,
+        lessons: Math.max(0, Number(l.lessons) || 0),
+      })),
   };
 }
 

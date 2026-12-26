@@ -36,8 +36,10 @@ import {
   type ZohoDiscountKind,
 } from "@/lib/zohoReceiptDiscount";
 
-/** One tuition line of a receipt, already resolved to a fee month. */
+/** One tuition line of a receipt, already resolved to a fee year + month. */
 export type ZohoReceiptTuitionLine = {
+  /** Fee calendar year (e.g. Jan receipt for "Dec" → 2026). */
+  year: number;
   /** Fee month (1–12). */
   month: number;
   /** Line amount before any receipt-level discount (HKD). */
@@ -62,14 +64,14 @@ export type ZohoReceiptTuitionSummary = {
 };
 
 export type StudentTuitionReconciliation = {
-  /** Per-month tuition paid (HKD). */
-  paidByMonth: Record<number, number>;
-  /** Per-month lesson count. */
-  lessonsByMonth: Record<number, number>;
+  /** Per-year/month tuition paid (HKD). */
+  paidByYearMonth: Record<number, Record<number, number>>;
+  /** Per-year/month lesson count. */
+  lessonsByYearMonth: Record<number, Record<number, number>>;
   /** Receipt ids that were superseded by a "previously paid" discount. */
   supersededReceiptIds: string[];
-  /** Months whose totals changed because of a superseded receipt. */
-  adjustedMonths: number[];
+  /** Year:month keys whose totals changed because of a superseded receipt. */
+  adjustedYearMonths: string[];
 };
 
 /** Amount match tolerance (HKD) when pairing a discount with an earlier receipt. */
@@ -79,12 +81,42 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function addTo(map: Record<number, number>, month: number, value: number): void {
-  map[month] = round2((map[month] ?? 0) + value);
+function yearMonthKey(year: number, month: number): string {
+  return `${year}:${month}`;
 }
 
-function receiptMonths(receipt: ZohoReceiptTuitionSummary): Set<number> {
-  return new Set(receipt.lines.map((l) => l.month));
+function addTo(
+  map: Record<number, Record<number, number>>,
+  year: number,
+  month: number,
+  value: number,
+): void {
+  const byMonth = map[year] ?? {};
+  byMonth[month] = round2((byMonth[month] ?? 0) + value);
+  map[year] = byMonth;
+}
+
+function getFrom(
+  map: Record<number, Record<number, number>>,
+  year: number,
+  month: number,
+): number {
+  return map[year]?.[month] ?? 0;
+}
+
+function setIn(
+  map: Record<number, Record<number, number>>,
+  year: number,
+  month: number,
+  value: number,
+): void {
+  const byMonth = map[year] ?? {};
+  byMonth[month] = round2(value);
+  map[year] = byMonth;
+}
+
+function receiptMonths(receipt: ZohoReceiptTuitionSummary): Set<string> {
+  return new Set(receipt.lines.map((l) => yearMonthKey(l.year, l.month)));
 }
 
 /**
@@ -136,10 +168,10 @@ export function findSupersededReceipts(params: {
 export function reconcileStudentTuition(
   receipts: ZohoReceiptTuitionSummary[],
 ): StudentTuitionReconciliation {
-  const paidByMonth: Record<number, number> = {};
-  const lessonsByMonth: Record<number, number> = {};
+  const paidByYearMonth: Record<number, Record<number, number>> = {};
+  const lessonsByYearMonth: Record<number, Record<number, number>> = {};
   const supersededReceiptIds: string[] = [];
-  const adjustedMonths = new Set<number>();
+  const adjustedYearMonths = new Set<string>();
 
   const usable = receipts.filter((r) => r.lines.length > 0);
   const ordered = [...usable].sort((a, b) =>
@@ -148,8 +180,8 @@ export function reconcileStudentTuition(
 
   for (const receipt of ordered) {
     for (const line of receipt.lines) {
-      addTo(paidByMonth, line.month, Math.max(0, Number(line.amount) || 0));
-      addTo(lessonsByMonth, line.month, Math.max(0, Number(line.lessons) || 0));
+      addTo(paidByYearMonth, line.year, line.month, Math.max(0, Number(line.amount) || 0));
+      addTo(lessonsByYearMonth, line.year, line.month, Math.max(0, Number(line.lessons) || 0));
     }
   }
 
@@ -164,32 +196,43 @@ export function reconcileStudentTuition(
       if (supersededReceiptIds.includes(old.receiptId)) continue;
       supersededReceiptIds.push(old.receiptId);
       for (const line of old.lines) {
-        paidByMonth[line.month] = round2(
-          Math.max(0, (paidByMonth[line.month] ?? 0) - Math.max(0, Number(line.amount) || 0)),
+        setIn(
+          paidByYearMonth,
+          line.year,
+          line.month,
+          Math.max(0, getFrom(paidByYearMonth, line.year, line.month) - Math.max(0, Number(line.amount) || 0)),
         );
-        lessonsByMonth[line.month] = Math.max(
-          0,
-          round2((lessonsByMonth[line.month] ?? 0) - Math.max(0, Number(line.lessons) || 0)),
+        setIn(
+          lessonsByYearMonth,
+          line.year,
+          line.month,
+          Math.max(0, getFrom(lessonsByYearMonth, line.year, line.month) - Math.max(0, Number(line.lessons) || 0)),
         );
-        adjustedMonths.add(line.month);
+        adjustedYearMonths.add(yearMonthKey(line.year, line.month));
       }
     }
   }
 
-  for (const month of Object.keys(paidByMonth)) {
-    const m = Number(month);
-    if (Math.abs(paidByMonth[m] ?? 0) < 0.005) delete paidByMonth[m];
+  for (const [year, byMonth] of Object.entries(paidByYearMonth)) {
+    for (const [month, amount] of Object.entries(byMonth)) {
+      if (Math.abs(amount ?? 0) < 0.005) delete paidByYearMonth[Number(year)][Number(month)];
+    }
+    if (Object.keys(paidByYearMonth[Number(year)]).length === 0) delete paidByYearMonth[Number(year)];
   }
-  for (const month of Object.keys(lessonsByMonth)) {
-    const m = Number(month);
-    if ((lessonsByMonth[m] ?? 0) <= 0) delete lessonsByMonth[m];
+  for (const [year, byMonth] of Object.entries(lessonsByYearMonth)) {
+    for (const [month, lessons] of Object.entries(byMonth)) {
+      if ((lessons ?? 0) <= 0) delete lessonsByYearMonth[Number(year)][Number(month)];
+    }
+    if (Object.keys(lessonsByYearMonth[Number(year)]).length === 0) {
+      delete lessonsByYearMonth[Number(year)];
+    }
   }
 
   return {
-    paidByMonth,
-    lessonsByMonth,
+    paidByYearMonth,
+    lessonsByYearMonth,
     supersededReceiptIds,
-    adjustedMonths: [...adjustedMonths].sort((a, b) => a - b),
+    adjustedYearMonths: [...adjustedYearMonths].sort(),
   };
 }
 
