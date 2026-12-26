@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getViewerContext } from "@/lib/authz";
 import {
+  SCHEDULE_CACHE_EXPIRE_PROFILE,
   SCHEDULE_CACHE_TAG_AGGREGATES,
   SCHEDULE_CACHE_TAG_DAY_TIMETABLE,
 } from "@/lib/scheduleCacheTags";
@@ -59,8 +60,8 @@ export async function POST(request: Request) {
       effective_date: effectiveDate,
     });
     // Room pages use AGGREGATES; slot-rule list uses DAY_TIMETABLE.
-    revalidateTag(SCHEDULE_CACHE_TAG_AGGREGATES, "max");
-    revalidateTag(SCHEDULE_CACHE_TAG_DAY_TIMETABLE, "max");
+    revalidateTag(SCHEDULE_CACHE_TAG_AGGREGATES, SCHEDULE_CACHE_EXPIRE_PROFILE);
+    revalidateTag(SCHEDULE_CACHE_TAG_DAY_TIMETABLE, SCHEDULE_CACHE_EXPIRE_PROFILE);
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  SCHEDULE_CACHE_EXPIRE_PROFILE,
   SCHEDULE_CACHE_REVALIDATE_SEC,
   SCHEDULE_CACHE_TAG_AGGREGATES,
   SCHEDULE_CACHE_TAG_CLASSROOMS,
@@ -52,5 +53,11 @@ describe("resolveScheduleCacheTags", () => {
     expect(SCHEDULE_CACHE_REVALIDATE_SEC.feeRecord).toBeGreaterThanOrEqual(300);
     expect(SCHEDULE_CACHE_REVALIDATE_SEC.aggregates).toBeGreaterThanOrEqual(600);
     expect(SCHEDULE_CACHE_REVALIDATE_SEC.progress).toBeGreaterThanOrEqual(3600);
+  });
+
+  it("expires revalidated tags immediately instead of serving stale SWR data", () => {
+    // Next.js 16's "max" profile revalidates in the background, so a refresh
+    // right after saving a lesson summary can still render stale cached HTML.
+    expect(SCHEDULE_CACHE_EXPIRE_PROFILE).toEqual({ expire: 0 });
   });
 });

@@ -2,7 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getViewerContext } from "@/lib/authz";
 import { patchStudentMonthlyFeePricingGradeAdmin } from "@/lib/lessonDataServer";
-import { SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
+import { SCHEDULE_CACHE_EXPIRE_PROFILE, SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
 import { normalizeStudentId } from "@/lib/studentId";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     );
   }
 
-  revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, "max");
+  revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, SCHEDULE_CACHE_EXPIRE_PROFILE);
 
   return NextResponse.json({
     ok: true,

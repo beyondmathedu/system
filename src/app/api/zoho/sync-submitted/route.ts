@@ -6,7 +6,7 @@ import {
   loadStudentFeeTierSettingsAdmin,
   resolveFeeTierSettingsForStudent,
 } from "@/lib/studentFeeTierSettings";
-import { SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
+import { SCHEDULE_CACHE_EXPIRE_PROFILE, SCHEDULE_CACHE_TAG_FEE_RECORD } from "@/lib/scheduleCacheTags";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   resolveFeeMonthFromZohoLine,
@@ -1107,7 +1107,7 @@ export async function POST(request: Request) {
         if (upErr) {
           return NextResponse.json({ ok: false, error: upErr.message }, { status: 500 });
         }
-        revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, "max");
+        revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, SCHEDULE_CACHE_EXPIRE_PROFILE);
       }
 
       const monthSubmittedByStudentId: Record<string, number> = {};
@@ -1368,7 +1368,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: upErr.message }, { status: 500 });
       }
       // Bust fee-sheet bootstrap cache so Sep view immediately sees updated Aug (etc.) paid amounts.
-      revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, "max");
+      revalidateTag(SCHEDULE_CACHE_TAG_FEE_RECORD, SCHEDULE_CACHE_EXPIRE_PROFILE);
     }
 
     const monthSubmittedByStudentId: Record<string, number> = {};
