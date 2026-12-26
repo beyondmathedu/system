@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { pickerDateBounds } from "@/lib/pickerYearBounds";
 
 type Props = {
   basePath: string;
@@ -23,6 +24,7 @@ export default function PageDatePicker({ basePath, year, month, day }: Props) {
     router.push(`${basePath}?year=${y}&month=${m}&day=${d}`);
   }
 
+  const { minDate, maxDate } = pickerDateBounds();
   return (
     <label className="inline-flex items-center gap-2">
       <span className="sr-only">Select date</span>
@@ -30,8 +32,8 @@ export default function PageDatePicker({ basePath, year, month, day }: Props) {
         suppressHydrationWarning
         type="date"
         value={value}
-        min="2020-01-01"
-        max="2035-12-31"
+        min={minDate}
+        max={maxDate}
         onChange={(e) => {
           const v = e.target.value;
           if (v) navigateToDate(v);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { clampPickerYear, pickerDateBounds } from "@/lib/pickerYearBounds";
 
 type Props = {
   tutorId: string;
@@ -8,21 +9,17 @@ type Props = {
   month: number;
 };
 
-const Y_MIN = 2020;
-const Y_MAX = 2035;
-
 export default function TutorMonthlyYearMonthPicker({ tutorId, year, month }: Props) {
   const router = useRouter();
   const base = `/tutor-monthly-lesson-record/${encodeURIComponent(tutorId)}`;
   const value = `${year}-${String(month).padStart(2, "0")}`;
+  const { minMonth, maxMonth } = pickerDateBounds();
 
   function navigateToYm(ym: string) {
     const parsed = /^(\d{4})-(\d{2})$/.exec(ym);
     if (!parsed) return;
-    let y = Number(parsed[1]);
-    let m = Number(parsed[2]);
-    y = Math.min(Y_MAX, Math.max(Y_MIN, y));
-    m = Math.min(12, Math.max(1, m));
+    const y = clampPickerYear(Number(parsed[1]));
+    const m = Math.min(12, Math.max(1, Number(parsed[2])));
     router.push(`${base}?year=${y}&month=${m}`);
   }
 
@@ -33,8 +30,8 @@ export default function TutorMonthlyYearMonthPicker({ tutorId, year, month }: Pr
         suppressHydrationWarning
         type="month"
         value={value}
-        min="2020-01"
-        max="2035-12"
+        min={minMonth}
+        max={maxMonth}
         onChange={(e) => {
           const v = e.target.value;
           if (v) navigateToYm(v);

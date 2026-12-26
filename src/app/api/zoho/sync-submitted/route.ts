@@ -30,6 +30,7 @@ import {
 } from "@/lib/zohoReceiptSummary";
 import { reconcileStudentTuition } from "@/lib/zohoStudentFeeReconcile";
 import { buildZohoSyncWindow } from "@/lib/zohoSyncWindow";
+import { PICKER_MAX_YEAR, PICKER_MIN_YEAR } from "@/lib/pickerYearBounds";
 import { getZohoAccessTokenCached } from "@/lib/zohoAccessToken";
 import {
   getCachedZohoReceiptList,
@@ -508,7 +509,11 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as SyncRequestBody;
     const sheetYear = Number(body?.year);
-    if (!Number.isFinite(sheetYear) || sheetYear < 2020 || sheetYear > 2035) {
+    if (
+      !Number.isFinite(sheetYear) ||
+      sheetYear < PICKER_MIN_YEAR ||
+      sheetYear > PICKER_MAX_YEAR
+    ) {
       return NextResponse.json({ ok: false, error: "invalid_year" }, { status: 400 });
     }
     // A sync for sheet 2027/01 can legitimately write Dec 2026 paid amounts

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { pickerDateBounds } from "@/lib/pickerYearBounds";
 
 type Props = {
   basePath: string;
@@ -17,17 +18,18 @@ export default function PageYearMonthPicker({
   month,
   day,
   yMin = 2020,
-  yMax = 2035,
+  yMax = 2099,
 }: Props) {
   const router = useRouter();
   const value = `${year}-${String(month).padStart(2, "0")}`;
+  const bounds = pickerDateBounds();
 
   function navigateToYm(ym: string) {
     const parsed = /^(\d{4})-(\d{2})$/.exec(ym);
     if (!parsed) return;
     let y = Number(parsed[1]);
     let m = Number(parsed[2]);
-    y = Math.min(yMax, Math.max(yMin, y));
+    y = Math.min(yMax, Math.max(yMin, Math.floor(y)));
     m = Math.min(12, Math.max(1, m));
     const dayQuery = typeof day === "number" && Number.isFinite(day) ? `&day=${day}` : "";
     router.push(`${basePath}?year=${y}&month=${m}${dayQuery}`);
@@ -40,8 +42,8 @@ export default function PageYearMonthPicker({
         suppressHydrationWarning
         type="month"
         value={value}
-        min={`${yMin}-01`}
-        max={`${yMax}-12`}
+        min={`${Math.max(yMin, 2020)}-01`}
+        max={`${Math.min(yMax, Number(bounds.maxMonth.slice(0, 4)))}-12`}
         onChange={(e) => {
           const v = e.target.value;
           if (v) navigateToYm(v);
