@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { getHomeUntickedWindow } from "@/lib/homeUntickedWindow";
 import { homeBirthdayWhatsappHref } from "@/lib/homeBirthdayWhatsapp";
 import { listUntickedRegularMakeupExtraInRange } from "@/lib/lesson2026Summary";
 import { formatPendingMakeupFromDateLabel } from "@/lib/pendingMakeup";
@@ -65,7 +66,7 @@ type HomeBirthdaySlice = {
   weekBirthdayReminderItems: HomeWeekBirthdayItem[];
 };
 
-const EMPTY_YEAR_STATE: YearLessonState = {
+const HOME_YEAR_STATE: YearLessonState = {
   attendance: {},
   hiddenDates: {},
   overrides: {},
@@ -104,17 +105,6 @@ function formatTutorBirthdayLabel(row: {
   const secondary = nick || en;
   const label = [zh, secondary].filter(Boolean).join(" ").trim();
   return label || String(row.id ?? "").trim() || "—";
-}
-
-function ymdYesterdayOf(ymdToday: string): string {
-  const endExclusiveToday = new Date(`${ymdToday}T00:00:00+08:00`);
-  endExclusiveToday.setDate(endExclusiveToday.getDate() - 1);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Hong_Kong",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(endExclusiveToday);
 }
 
 async function fetchHomePeopleContextUncached(ymdToday: string): Promise<HomePeopleContext> {
@@ -254,10 +244,14 @@ function buildBirthdaySlice(people: HomePeopleContext): HomeBirthdaySlice {
   };
 }
 
-function buildUntickedRows(people: HomePeopleContext, scheduleData: Awaited<ReturnType<typeof loadYearScheduleData>>): HomeReminderRow[] {
-  const { ymdToday, year, activeStudentMeta, inactivePeriodsById } = people;
-  const juneStartIso = `${year}-06-01`;
-  const ymdYesterday = ymdYesterdayOf(ymdToday);
+function buildUntickedRows(
+  people: HomePeopleContext,
+  scheduleDataList: Array<{ year: number; data: Awaited<ReturnType<typeof loadYearScheduleData>> }>,
+  startIso: string,
+  endIso: string,
+): HomeReminderRow[] {
+  const { year, activeStudentMeta, inactivePeriodsById } = people;
+  if (startIso > endIso) return [];
   const untickedFromJuneRows: HomeReminderRow[] = [];
 
   for (const meta of activeStudentMeta) {
@@ -267,23 +261,26 @@ function buildUntickedRows(people: HomePeopleContext, scheduleData: Awaited<Retu
       grade: meta.grade,
       year,
     });
-    const records = scheduleData.normalizedRecordsById[meta.id] ?? [];
-    const state = scheduleData.stateById[meta.id] ?? EMPTY_YEAR_STATE;
-    const unticked = listUntickedRegularMakeupExtraInRange(
-      records,
-      state,
-      juneStartIso,
-      ymdYesterday,
-      year,
-      {
-        isDateInactive: (dateIso) =>
-          isStudentInactiveOnDateFromPeriods({ periods, dateIso }),
-      },
-    );
+    const unticked = scheduleDataList.flatMap(({ year: scheduleYear, data: scheduleData }) => {
+      const records = scheduleData.normalizedRecordsById[meta.id] ?? [];
+      const state = scheduleData.stateById[meta.id] ?? HOME_YEAR_STATE;
+      return listUntickedRegularMakeupExtraInRange(
+        records,
+        state,
+        startIso,
+        endIso,
+        scheduleYear,
+        {
+          isDateInactive: (dateIso) =>
+            isStudentInactiveOnDateFromPeriods({ periods, dateIso }),
+        },
+      );
+    });
     if (!unticked.length) continue;
-    const details = unticked.map(
-      (r) => `${formatPendingMakeupFromDateLabel(r.date)}（${r.lessonType}）`,
-    );
+    const uniqueRows = new Map(unticked.map((r) => [`${r.date}|${r.rowId}`, r]));
+    const details = [...uniqueRows.values()]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.sortTime.localeCompare(b.sortTime))
+      .map((r) => `${formatPendingMakeupFromDateLabel(r.date)}（${r.lessonType}）`);
     untickedFromJuneRows.push({
       studentId: meta.id,
       displayName: meta.displayName,
@@ -322,14 +319,18 @@ async function loadHomeBirthdaySliceCached(ymdToday: string): Promise<HomeBirthd
 }
 
 async function loadHomeUntickedSliceCached(ymdToday: string): Promise<HomeReminderRow[]> {
-  const year = Number(ymdToday.slice(0, 4)) || new Date().getFullYear();
+  const { startIso, endIso } = getHomeUntickedWindow(ymdToday);
+  const years = Array.from(
+    new Set([Number(startIso.slice(0, 4)), Number(endIso.slice(0, 4))]),
+  ).filter((y) => Number.isFinite(y));
   return unstable_cache(
     async () => {
-      const [people, scheduleData] = await Promise.all([
+      const [people, ...loadedYears] = await Promise.all([
         loadHomePeopleContextCached(ymdToday),
-        loadYearScheduleData(year),
+        ...years.map((year) => loadYearScheduleData(year)),
       ]);
-      return buildUntickedRows(people, scheduleData);
+      const scheduleDataList = years.map((year, i) => ({ year, data: loadedYears[i]! }));
+      return buildUntickedRows(people, scheduleDataList, startIso, endIso);
     },
     ["home-unticked-v1", ymdToday],
     {

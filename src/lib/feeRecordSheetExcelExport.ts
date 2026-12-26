@@ -66,7 +66,10 @@ export async function downloadFeeRecordSheetExcel(params: {
     "Remarks",
   ];
 
-  const aoa: (string | number)[][] = [headers];
+  const aoa: (string | number)[][] = [
+    [`${sheetYear}-${String(sheetMonth).padStart(2, "0")} ${monthShort} Fee Record`],
+    headers,
+  ];
   for (const row of rows) {
     const line: (string | number)[] = [
       row.id,
@@ -96,9 +99,10 @@ export async function downloadFeeRecordSheetExcel(params: {
   const sheet = XLSX.utils.aoa_to_sheet(aoa);
   // Keep L-column dates like "8/5" / "12/6→2/7" as text so Excel does not auto-convert.
   const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1");
+  const headerRow = 1;
   const lStartCol = 7; // after Balance Due
   const lEndCol = lStartCol + lColumnCount - 1;
-  for (let R = range.s.r + 1; R <= range.e.r; R += 1) {
+  for (let R = headerRow + 1; R <= range.e.r; R += 1) {
     for (let C = lStartCol; C <= lEndCol; C += 1) {
       const addr = XLSX.utils.encode_cell({ r: R, c: C });
       const cell = sheet[addr];

@@ -30,7 +30,7 @@ const RECEIPT_01097 = {
       { name: "F.3 Math Course", description: "Jul Sat", quantity: 4, rate: 230, item_total: 920 },
     ],
   },
-  lines: [{ month: 7, amount: 920, lessons: 4 }],
+  lines: [{ year: 2026, month: 7, amount: 920, lessons: 4 }],
 };
 
 const RECEIPT_01252 = {
@@ -62,8 +62,8 @@ const RECEIPT_01252 = {
     ],
   },
   lines: [
-    { month: 7, amount: 1890, lessons: 9 },
-    { month: 8, amount: 1680, lessons: 8 },
+    { year: 2026, month: 7, amount: 1890, lessons: 9 },
+    { year: 2026, month: 8, amount: 1680, lessons: 8 },
   ],
 };
 
@@ -120,15 +120,15 @@ describe("reconcileStudentTuition", () => {
 
     // July: the later receipt's 9 lessons already include the 4 lessons paid by
     // SR-01097, so July is $1,890 / 9 lessons — NOT $2,810 / 13 lessons.
-    expect(result.paidByMonth[7]).toBe(1890);
-    expect(result.lessonsByMonth[7]).toBe(9);
+    expect(result.paidByYearMonth[2026][7]).toBe(1890);
+    expect(result.lessonsByYearMonth[2026][7]).toBe(9);
 
     // August: $1,680 / 8 lessons (was $0 / none before the fix).
-    expect(result.paidByMonth[8]).toBe(1680);
-    expect(result.lessonsByMonth[8]).toBe(8);
+    expect(result.paidByYearMonth[2026][8]).toBe(1680);
+    expect(result.lessonsByYearMonth[2026][8]).toBe(8);
 
     expect(result.supersededReceiptIds).toEqual([RECEIPT_01097.receiptId]);
-    expect(result.adjustedMonths).toEqual([7]);
+    expect(result.adjustedYearMonths).toEqual(["2026:7"]);
   });
 
   it("keeps sibling-discount concessions at gross (school grants the reduction)", () => {
@@ -138,8 +138,8 @@ describe("reconcileStudentTuition", () => {
       receiptId: "r-1240",
       date: "2026-07-30",
       lines: [
-        { month: 7, amount: 640, lessons: 2 },
-        { month: 8, amount: 1280, lessons: 4 },
+        { year: 2026, month: 7, amount: 640, lessons: 2 },
+        { year: 2026, month: 8, amount: 1280, lessons: 4 },
       ],
       receipt: {
         notes: "$1600－$300(新生二人或以上同行首月減)=$1300",
@@ -151,16 +151,16 @@ describe("reconcileStudentTuition", () => {
 
     const result = reconcileStudentTuition([receipt]);
     expect(result.supersededReceiptIds).toEqual([]);
-    expect(result.paidByMonth[7]).toBe(640);
-    expect(result.paidByMonth[8]).toBe(1280);
+    expect(result.paidByYearMonth[2026][7]).toBe(640);
+    expect(result.paidByYearMonth[2026][8]).toBe(1280);
   });
 
   it("leaves receipts without discounts untouched", () => {
     const receipt = summary(RECEIPT_01097);
     const result = reconcileStudentTuition([receipt]);
     expect(result.supersededReceiptIds).toEqual([]);
-    expect(result.paidByMonth[7]).toBe(920);
-    expect(result.lessonsByMonth[7]).toBe(4);
+    expect(result.paidByYearMonth[2026][7]).toBe(920);
+    expect(result.lessonsByYearMonth[2026][7]).toBe(4);
   });
 
   it("handles a 之前交了 discount without a matching earlier receipt", () => {
@@ -171,19 +171,19 @@ describe("reconcileStudentTuition", () => {
     const first = buildZohoReceiptTuitionSummary({
       receiptId: "r-1472",
       date: "2026-09-02",
-      lines: [{ month: 9, amount: 1600, lessons: 5 }],
+      lines: [{ year: 2026, month: 9, amount: 1600, lessons: 5 }],
       receipt: { notes, discount_total: 1200, total: 400 },
     });
     const second = buildZohoReceiptTuitionSummary({
       receiptId: "r-1471",
       date: "2026-09-02",
-      lines: [{ month: 9, amount: 1600, lessons: 5 }],
+      lines: [{ year: 2026, month: 9, amount: 1600, lessons: 5 }],
       receipt: { notes, discount_total: 400, total: 1200 },
     });
     const result = reconcileStudentTuition([first, second]);
     // No earlier receipt matches the $1,200 discount → both stay.
-    expect(result.paidByMonth[9]).toBe(3200);
-    expect(result.lessonsByMonth[9]).toBe(10);
+    expect(result.paidByYearMonth[2026][9]).toBe(3200);
+    expect(result.lessonsByYearMonth[2026][9]).toBe(10);
   });
 });
 

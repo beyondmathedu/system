@@ -16,35 +16,46 @@ function toHkIsoDateFromMs(ms: number) {
   return `${y}-${m}-${d}`;
 }
 
-/** 補堂／未打勾統計：只計上一個曆月（HK），例：5 月時只計 4 月 1 日～4 月底。 */
+/**
+ * Window for "prior calendar month" makeup / unticked stats.
+ *
+ * Sheet-year anchor takes priority when supplied (e.g. a 2027-01 fee sheet
+ * shows Dec 2026 unticked lessons even if viewed in February 2027). Otherwise
+ * the HK "now" date supplies the anchor.
+ */
 export function getPriorMonthMakeupWindow(
   nowMs = Date.now(),
-  calendarYear = 2026,
+  calendarYear?: number,
+  sheetMonth?: number,
 ): {
   startIso: string;
   endIso: string;
   labelZh: string;
 } {
   const todayIso = toHkIsoDateFromMs(nowMs);
-  const y = Number(todayIso.slice(0, 4));
-  const m = Number(todayIso.slice(5, 7));
-  let prevY = y;
-  let prevM = m - 1;
-  if (prevM < 1) {
-    prevM = 12;
-    prevY -= 1;
+  let y = calendarYear ?? Number(todayIso.slice(0, 4));
+  let m = sheetMonth ?? Number(todayIso.slice(5, 7));
+  if (!Number.isFinite(y) || !Number.isFinite(m)) {
+    y = Number(todayIso.slice(0, 4));
+    m = Number(todayIso.slice(5, 7));
   }
-  const mm = String(prevM).padStart(2, "0");
-  const lastDay = new Date(Date.UTC(prevY, prevM, 0)).getUTCDate();
-  const rawStart = `${prevY}-${mm}-01`;
-  const rawEnd = `${prevY}-${mm}-${String(lastDay).padStart(2, "0")}`;
-  const clamped = clampDateRangeToLessonSystemStart(rawStart, rawEnd, calendarYear);
+  m -= 1;
+  if (m < 1) {
+    m = 12;
+    y -= 1;
+  }
+  const clampedCalendarYear = calendarYear ?? Number(todayIso.slice(0, 4));
+  const mm = String(m).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const rawStart = `${y}-${mm}-01`;
+  const rawEnd = `${y}-${mm}-${String(lastDay).padStart(2, "0")}`;
+  const clamped = clampDateRangeToLessonSystemStart(rawStart, rawEnd, clampedCalendarYear);
   if (!clamped) {
-    const emptyAt = getLessonSystemStartIso(calendarYear);
+    const emptyAt = getLessonSystemStartIso(clampedCalendarYear);
     return {
       startIso: emptyAt,
       endIso: emptyAt,
-      labelZh: `${prevY} 年 ${prevM} 月（網站前）`,
+      labelZh: `${y} 年 ${m} 月（網站前）`,
     };
   }
   return {
