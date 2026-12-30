@@ -151,7 +151,7 @@ function hkTodayIso() {
       if (part.type === "day") acc.d = part.value;
       return acc;
     },
-    { y: "2026", m: "01", d: "01" },
+    { y: String(new Date().getFullYear()), m: "01", d: "01" },
   );
   return `${y}-${m}-${d}`;
 }

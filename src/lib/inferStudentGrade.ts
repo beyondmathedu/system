@@ -1,4 +1,5 @@
 import { normalizeGradeCode } from "@/lib/grade";
+import { LESSON_SYSTEM_START_YEAR } from "@/lib/lessonSystemStart";
 
 /**
  * ISO date end of calendar month (UTC date parts; HK sheet months align with calendar month).
@@ -15,7 +16,7 @@ function hkTodayIso(): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(new Date());
-  let y = "2026";
+  let y = String(LESSON_SYSTEM_START_YEAR);
   let m = "01";
   let d = "01";
   for (const p of parts) {
