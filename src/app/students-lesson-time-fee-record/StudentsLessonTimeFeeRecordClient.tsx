@@ -3337,6 +3337,7 @@ type StudentFeeRowProps = {
   currentMonthExpectedMoney: number;
   /** 本月課表有日期嘅檔位數（用於 $xx(N堂) 顯示）。 */
   thisMonthDatedSlotCount: number;
+  thisMonthDatedSlotDates?: string[];
   feeTierBundle: StudentFeeTierBundle;
   heldBackYears?: readonly number[] | null;
   gradeHistory?: GradeHistoryByAcademicYear | null;
@@ -3589,7 +3590,12 @@ const StudentFeeRow = memo(function StudentFeeRow({
           }
         >
           <span className="block text-sm font-semibold tabular-nums leading-tight">
-            {formatHkdWithLessons(balanceCarryForward, thisMonthDatedSlotCount)}
+                            {formatHkdWithLessons(balanceCarryForward, thisMonthDatedSlotCount)}
+                            <span
+                              className="ml-1 cursor-help text-[10px] text-slate-400"
+                            >
+                              ⓘ
+                            </span>
           </span>
           <span className="mt-0.5 block text-[9px] font-normal text-slate-500">查看明細</span>
         </button>
@@ -3627,7 +3633,8 @@ const StudentFeeRow = memo(function StudentFeeRow({
           className="mx-auto max-w-[9rem] whitespace-normal text-center text-xs font-semibold text-slate-800 leading-snug"
           title={`Total Due＝帶入結餘 + 本月應收（未扣已繳）；括號 N 堂＝本月有檔期堂數（Total 含結餘時與 N 堂唔一定同價對齊）`}
         >
-          <div className="tabular-nums">{formatHkdWithLessons(totalDue, thisMonthDatedSlotCount)}</div>
+                          <div className="tabular-nums">{formatHkdWithLessons(totalDue, thisMonthDatedSlotCount)}</div>
+                          <span className="ml-1 cursor-help text-[10px] text-slate-400" title="hover to see dates">ⓘ</span>
           <div className="mt-0.5 text-[10px] font-medium text-slate-500">
             Prev ${formatHkMoneyAmount(arrearsDue)} + 本月{" "}
             {formatHkdWithLessons(currentMonthExpectedMoney, thisMonthDatedSlotCount)}
