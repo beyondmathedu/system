@@ -503,10 +503,10 @@ export function tutorDisplayForLessonRow(opts: {
   } = opts;
   const fromOverride = readLessonDayOverrideField(overrides, dateIso, "tutor", scheduleRuleId);
   if (fromOverride) return fromOverride;
-  const fromSlot = String(roomSlotTutor ?? "").trim();
-  if (fromSlot) return fromSlot;
   const fromRule = String(scheduleRuleTutor ?? "").trim();
   if (fromRule) return fromRule;
+  const fromSlot = String(roomSlotTutor ?? "").trim();
+  if (fromSlot) return fromSlot;
   // Reschedule/Extra have no schedule-rule tutor; allow legacy date-wide tutor so Band
   // does not fall through to 待定 when Room Slot Tutor is unset but date override has Li.
   if (isMakeupOrExtraOverrideId(scheduleRuleId)) {
