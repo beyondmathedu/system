@@ -105,13 +105,21 @@ export async function fetchStudentProgressForLevel(
   level: number,
   options?: ExtendedMathsOptions,
 ): Promise<StudentProgressWorkbookPayload> {
-  const base = await loadProgressPayloadForLevelCached(level);
-  if (!options?.takesM1 && !options?.takesM2) return base;
+  const cacheKey = `student-progress-for-level-v1-${level}-${options?.takesM1 ? 1 : 0}-${options?.takesM2 ? 1 : 0}`;
+  const cached = unstable_cache(
+    async () => {
+      const base = await loadProgressPayloadForLevelCached(level);
+      if (!options?.takesM1 && !options?.takesM2) return base;
 
-  const sheetsRecord = await loadParsedSheetsCached();
-  const extra: ProgressSheet[] = [];
-  if (options.takesM1 && sheetsRecord[M1_SHEET]) extra.push(sheetsRecord[M1_SHEET]);
-  if (options.takesM2 && sheetsRecord[M2_SHEET]) extra.push(sheetsRecord[M2_SHEET]);
-  if (!extra.length) return base;
-  return { ...base, sheets: [...base.sheets, ...extra] };
+      const sheetsRecord = await loadParsedSheetsCached();
+      const extra: ProgressSheet[] = [];
+      if (options.takesM1 && sheetsRecord[M1_SHEET]) extra.push(sheetsRecord[M1_SHEET]);
+      if (options.takesM2 && sheetsRecord[M2_SHEET]) extra.push(sheetsRecord[M2_SHEET]);
+      if (!extra.length) return base;
+      return { ...base, sheets: [...base.sheets, ...extra] };
+    },
+    [cacheKey],
+    { revalidate: SCHEDULE_CACHE_REVALIDATE_SEC.progress, tags: [SCHEDULE_CACHE_TAG_STUDENT_PROGRESS] },
+  );
+  return cached();
 }
