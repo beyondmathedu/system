@@ -2840,6 +2840,9 @@ export default function StudentsLessonTimeFeeRecordPage({
                           const thisMonthDatedSlotCount = (fullLessonDatesByStudentId[st.id] ?? []).filter((d) =>
                             String(d ?? "").trim(),
                           ).length;
+                          const thisMonthDatedSlotDates = (fullLessonDatesByStudentId[st.id] ?? []).filter((d) =>
+                            String(d ?? "").trim(),
+                          );
                           const lessonDatesSerialized = (lessonDatesByStudentId[st.id] ?? []).join("|");
                           const prev = index > 0 ? filteredSortedStudents[index - 1] : null;
                           const sheetGrade = sheetGradeByStudentId[st.id] || st.grade;
@@ -2861,6 +2864,7 @@ export default function StudentsLessonTimeFeeRecordPage({
                               lessonDatesSerialized={lessonDatesSerialized}
                               lColumnCount={lColumnCount}
                               thisMonthDatedSlotCount={thisMonthDatedSlotCount}
+                              thisMonthDatedSlotDates={thisMonthDatedSlotDates}
                               makeupLiveCount={makeupLiveCountByStudentId[st.id] ?? 0}
                               remedialCountDb={remedialCountByStudentId[st.id] ?? 0}
                               hasLessonPayload={makeupHasLessonPayloadByStudentId[st.id] ?? false}
@@ -3422,6 +3426,7 @@ const StudentFeeRow = memo(function StudentFeeRow({
   onRemarksChange,
   currentMonthExpectedMoney,
   thisMonthDatedSlotCount,
+  thisMonthDatedSlotDates,
   feeTierBundle,
   heldBackYears,
   gradeHistory,
@@ -3634,7 +3639,7 @@ const StudentFeeRow = memo(function StudentFeeRow({
           title={`Total Due＝帶入結餘 + 本月應收（未扣已繳）；括號 N 堂＝本月有檔期堂數（Total 含結餘時與 N 堂唔一定同價對齊）`}
         >
                           <div className="tabular-nums">{formatHkdWithLessons(totalDue, thisMonthDatedSlotCount)}</div>
-                          <span className="ml-1 cursor-help text-[10px] text-slate-400" title="hover to see dates">ⓘ</span>
+                          <span className="ml-1 cursor-help text-[10px] text-slate-400" title={thisMonthDatedSlotDates?.join(", ") ?? "hover to see dates"}>ⓘ</span>
           <div className="mt-0.5 text-[10px] font-medium text-slate-500">
             Prev ${formatHkMoneyAmount(arrearsDue)} + 本月{" "}
             {formatHkdWithLessons(currentMonthExpectedMoney, thisMonthDatedSlotCount)}
