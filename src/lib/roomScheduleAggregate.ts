@@ -28,6 +28,7 @@ import {
   type YearLessonState,
 } from "@/lib/yearScheduleCore";
 import { scheduleRoomsMatch } from "@/lib/dayTimetableShared";
+import { roomSlotScheduleKey, weekdayCnFromIsoDate } from "@/lib/roomSlotTutorRules";
 import { PENDING_MAKEUP_TYPE_LABEL, rescheduleFromDates } from "@/lib/pendingMakeup";
 import { monthsToLoadForScheduleRange } from "@/lib/roomScheduleMonths";
 import { loadRoomSlotTutorRulesCached } from "@/lib/roomSlotTutorRules";
@@ -582,7 +583,25 @@ async function fetchTutorMonthLessonRowsUncached(
 
     for (const r of filtered) {
       const td = r.tutorDisplay.trim();
-      if (!nameSet.has(td)) continue;
+      // If schedule tutor is explicitly set to someone else, skip — even if a
+      // room-slot rule would otherwise assign this slot to the target tutor.
+      if (td && !nameSet.has(td)) continue;
+      // If schedule tutor is empty, fall back to room-slot rules (already
+      // filtered by hasTutorNameCandidate). If no room-slot match, skip.
+      if (!td) {
+        const weekday = weekdayCnFromIsoDate(r.date);
+        const time = String(r.time ?? "").trim();
+        const room = String(r.room ?? "").trim();
+        const key = roomSlotScheduleKey({ weekday, time, room });
+        const tutorSlots = new Set<string>();
+        for (const rule of roomSlotTutorRules) {
+          const tutorName = String(rule.tutor_name ?? "").trim();
+          if (tutorName && nameSet.has(tutorName)) {
+            tutorSlots.add(roomSlotScheduleKey(rule));
+          }
+        }
+        if (!key || !tutorSlots.has(key)) continue;
+      }
       const attended = isTutorMonthAttendanceMarked(state.attendance, {
         attendanceKey: r.attendanceKey,
         dateIso: r.date,
