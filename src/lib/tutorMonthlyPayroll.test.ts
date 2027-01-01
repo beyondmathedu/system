@@ -290,6 +290,91 @@ describe("zero-attendance Single guarantee", () => {
           _overrides: {},
           _scheduleRuleId: "rule-1",
         }),
+        // A student still rostered in the same slot (e.g. Pending makeup) keeps the
+        // guarantee alive even though another student had rescheduled away.
+        row({
+          rowKey: "00002:2026-09-03-regular-rule-2",
+          studentId: "00002",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "Pending makeup",
+          _overrides: {},
+          _scheduleRuleId: "rule-2",
+        }),
+      ],
+      "2026-09-04",
+      studentRescheduleDates,
+    );
+    expect(payRows).toHaveLength(1);
+    expect(payRows[0]?.zeroAttendanceGuarantee).toBe(true);
+  });
+
+  it("does not guarantee a slot where every regular student was rescheduled away", () => {
+    const studentRescheduleDates = new Map([
+      ["00001", new Set(["2026-09-03"])],
+      ["00002", new Set(["2026-09-03"])],
+    ]);
+    const payRows = materializeTutorMonthPayRows(
+      [
+        row({
+          rowKey: "00001:cancelled-123-2026-09-03-rule:rule-1",
+          studentId: "00001",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "取消",
+          _makeupFromDates: studentRescheduleDates.get("00001"),
+          _overrides: {},
+          _scheduleRuleId: "rule-1",
+        }),
+        row({
+          rowKey: "00002:cancelled-456-2026-09-03-rule:rule-2",
+          studentId: "00002",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "取消",
+          _makeupFromDates: studentRescheduleDates.get("00002"),
+          _overrides: {},
+          _scheduleRuleId: "rule-2",
+        }),
+      ],
+      "2026-09-04",
+      studentRescheduleDates,
+    );
+    expect(payRows).toHaveLength(0);
+  });
+
+  it("still guarantees a slot when one student remains rostered but was not ticked", () => {
+    const studentRescheduleDates = new Map([
+      ["00001", new Set(["2026-09-03"])],
+      ["00002", new Set(["2026-09-03"])],
+    ]);
+    const payRows = materializeTutorMonthPayRows(
+      [
+        row({
+          rowKey: "00001:cancelled-123-2026-09-03-rule:rule-1",
+          studentId: "00001",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "取消",
+          _makeupFromDates: studentRescheduleDates.get("00001"),
+          _overrides: {},
+          _scheduleRuleId: "rule-1",
+        }),
+        row({
+          rowKey: "00002:2026-09-03-regular-rule-2",
+          studentId: "00002",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "恆常",
+          _makeupFromDates: studentRescheduleDates.get("00002"),
+          _overrides: {},
+          _scheduleRuleId: "rule-2",
+        }),
       ],
       "2026-09-04",
       studentRescheduleDates,

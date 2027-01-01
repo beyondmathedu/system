@@ -47,7 +47,10 @@ export async function POST(request: Request) {
   if (!room || !weekday || !time || !tutorName || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
     return NextResponse.json({ ok: false, error: "invalid_slot" }, { status: 400 });
   }
-  if (tutorName === "TBD" || tutorName === "待定" || tutorName === "—") {
+  // `TBD` is intentionally allowed: it suppresses the room-slot default for one
+  // date (e.g. holiday / early dismissal) so no tutor is auto-assigned to an
+  // empty slot, while the next date's rule restores the regular tutor.
+  if (tutorName !== "TBD" && (tutorName === "待定" || tutorName === "—")) {
     return NextResponse.json({ ok: false, error: "invalid_tutor" }, { status: 400 });
   }
 
