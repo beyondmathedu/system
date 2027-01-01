@@ -22,6 +22,7 @@ import {
 import { defaultDailyTimetablePath, getTutorLandingPath, tutorCanAccessRoomSlug } from "@/lib/tutorRoomAccess";
 import { loadTutorVisibility } from "@/lib/tutorVisibility.server";
 import RoomScheduleTableLazy from "./RoomScheduleTableLazy";
+import RoomPeriodCustomPicker from "./RoomPeriodCustomPicker";
 
 export const maxDuration = 60;
 
@@ -224,7 +225,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
       <div className="mx-auto w-full max-w-[1500px] px-3 sm:px-5 lg:px-6">
         <AppTopNav highlight="room" viewer={navViewer} />
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="px-6 py-5 text-white" style={{ backgroundImage: PRIMARY_GRADIENT }}>
             <div className="flex flex-wrap items-center gap-3">
               {!isSharedIpadTutor ? (
@@ -251,9 +252,9 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
           </div>
 
           {canUsePeriodNav ? (
-            <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <div className="relative z-[70] border-b border-slate-200 bg-slate-50 px-4 py-3">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-nowrap items-center gap-1.5">
                   {[
                     { key: "today", label: "Today" },
                     { key: "week", label: "This Week" },
@@ -274,39 +275,15 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
                       </Link>
                     );
                   })}
+                <RoomPeriodCustomPicker
+                  basePath={basePath}
+                  year={year}
+                  month={month}
+                  todayIso={todayIso}
+                  hasCustomRange={hasCustomRange}
+                  range={range}
+                />
                 </div>
-                <form method="get" className="flex flex-wrap items-center gap-1.5" suppressHydrationWarning>
-                  <input type="hidden" name="year" value={String(year)} />
-                  <input type="hidden" name="month" value={String(month)} />
-                  <input type="hidden" name="period" value="custom" />
-                  {/* The user picked this range on purpose — keep it even if it is in the past. */}
-                  <input type="hidden" name={ROOM_ALLOW_PAST_PARAM} value="1" />
-                  <span className="text-xs font-semibold text-slate-600">Period</span>
-                  <input
-                    type="date"
-                    name="from"
-                    defaultValue={hasCustomRange ? range.startIso : todayIso}
-                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
-                    suppressHydrationWarning
-                  />
-                  <span className="text-xs text-slate-500">to</span>
-                  <input
-                    type="date"
-                    name="to"
-                    defaultValue={hasCustomRange ? range.endIso : todayIso}
-                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
-                    suppressHydrationWarning
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-700"
-                  >
-                    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-                      <path d="M16.78 5.22a.75.75 0 010 1.06l-8.5 8.5a.75.75 0 01-1.06 0l-4-4a.75.75 0 111.06-1.06l3.47 3.47 7.97-7.97a.75.75 0 011.06 0z" />
-                    </svg>
-                    Apply
-                  </button>
-                </form>
                 {period === "month" ? (
                   <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
