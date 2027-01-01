@@ -85,6 +85,51 @@ export function tutorMonthSlotKey(dateIso: string, time: string, room: string): 
 }
 
 /**
+ * A cancelled/moved original row whose tutor came ONLY from a stale slot/date
+ * override (rescheduled away) must not mint a 0·Single guarantee for that tutor.
+ *
+ * Legitimate leave guarantees still pass:
+ *   - `Pending makeup` rows (no slot key override needed)
+ *   - cancelled originals whose tutor resolves from the Room Slot Tutor default
+ *     or the student's own recurring schedule rule (no `slot:` / date override)
+ */
+function isRescheduledAwaySlotCandidate(
+  r: TutorMonthLessonRow,
+  makeupFromDatesByStudentId?: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  if (r.lessonType !== "取消") return false;
+  const dates = makeupFromDatesByStudentId?.get(r.studentId) ?? r._makeupFromDates;
+  if (!dates?.has(r.dateIso)) return false;
+
+  const overrides = r._overrides;
+  // No overrides means tutor came from room-slot / rule default → legitimate.
+  if (!overrides || Object.keys(overrides).length === 0) return false;
+
+  const rowIdTail = String(r.rowKey ?? "").split(":").pop() ?? "";
+  const cancelledMatch = /^cancelled-([^:]*?)-(\d{4}-\d{2}-\d{2})-/.exec(rowIdTail);
+  const slotIdFromRowKey = cancelledMatch
+    ? cancelledMatch[1]
+    : String(r.rowKey ?? "").split(":")[1] ?? "";
+  const slotRuleId =
+    r._scheduleRuleId && r._scheduleRuleId !== slotIdFromRowKey
+      ? r._scheduleRuleId
+      : slotIdFromRowKey;
+  const hasSlotOverride = Boolean(slotRuleId && `slot:${slotRuleId}:${r.dateIso}` in overrides);
+  const hasDateOverride = r.dateIso in overrides;
+  if (!hasSlotOverride && !hasDateOverride) return false;
+
+  // If the override explicitly names a tutor (the case that caused Pammi's
+  // false $180), it is stale for a rescheduled-away slot.
+  const effectiveOverride = hasSlotOverride
+    ? overrides[`slot:${slotRuleId}:${r.dateIso}`]
+    : overrides[r.dateIso];
+  if (effectiveOverride && typeof effectiveOverride === "object") {
+    return Boolean(String((effectiveOverride as { tutor?: unknown }).tutor ?? "").trim());
+  }
+  return false;
+}
+
+/**
  * From tutor-matched scheduled lessons (tutor = room/student/time assignment):
  * keep only per-lesson attended ticks; if a past/today date+time+room has a tutor
  * but every student in that slot is unticked, emit one Single-rate guarantee row.
@@ -92,6 +137,7 @@ export function tutorMonthSlotKey(dateIso: string, time: string, room: string): 
 export function materializeTutorMonthPayRows(
   candidates: TutorMonthLessonRow[],
   todayIso: string,
+  makeupFromDatesByStudentId?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TutorMonthLessonRow[] {
   const today = String(todayIso ?? "").trim();
   const bySlot = new Map<string, TutorMonthLessonRow[]>();
@@ -113,6 +159,11 @@ export function materializeTutorMonthPayRows(
     const sample = list[0];
     if (!sample) continue;
     if (!today || sample.dateIso > today) continue;
+    // A rescheduled-away original slot must never pay a 0·Single guarantee on a
+    // stale tutor override (room-slot default may still be the actual tutor).
+    if (list.every((r) => isRescheduledAwaySlotCandidate(r, makeupFromDatesByStudentId))) {
+      continue;
+    }
     out.push({
       rowKey: `guarantee:${tutorMonthSlotKey(sample.dateIso, sample.time, sample.room)}`,
       studentId: ZERO_ATTENDANCE_GUARANTEE_STUDENT_ID,

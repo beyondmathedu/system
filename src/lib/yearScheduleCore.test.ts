@@ -389,7 +389,6 @@ describe("yearScheduleCore", () => {
         weekday: "六",
         time: "02:30 PM",
         room: "Hope",
-        tutor: "Li",
         effectiveDate: "2026-09-01",
       }),
     ];

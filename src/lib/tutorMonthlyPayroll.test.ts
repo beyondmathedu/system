@@ -224,8 +224,7 @@ describe("zero-attendance Single guarantee", () => {
     expect(payRows[0]?.zeroAttendanceGuarantee).toBeFalsy();
   });
 
-  it("pays Single for a guarantee row and does not merge two empty rooms", () => {
-    const payRows = materializeTutorMonthPayRows(
+  it("pays Single for a guarantee row and does not merge two empty rooms", () => {    const payRows = materializeTutorMonthPayRows(
       [
         row({
           rowKey: "a",
@@ -252,6 +251,74 @@ describe("zero-attendance Single guarantee", () => {
     const { rowsWithPay, monthTotal } = enrichTutorMonthRowsWithPay(payRows, rates, FIRST_SEAT);
     expect(rowsWithPay.every((r) => r.subtotal === rates.single)).toBe(true);
     expect(monthTotal).toBe(rates.single * 2);
+  });
+
+  it("does not guarantee a rescheduled-away slot whose tutor came from a stale slot override", () => {
+    const studentRescheduleDates = new Map([["00001", new Set(["2026-09-03"])]]);
+    const payRows = materializeTutorMonthPayRows(
+      [
+        row({
+          rowKey: "00001:cancelled-123-2026-09-03-rule:rule-1",
+          studentId: "00001",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "取消",
+          _makeupFromDates: studentRescheduleDates.get("00001"),
+          _overrides: { "slot:rule-1:2026-09-03": { tutor: "Pammi" } },
+          _scheduleRuleId: "rule-1",
+        }),
+      ],
+      "2026-09-04",
+      studentRescheduleDates,
+    );
+    expect(payRows).toHaveLength(0);
+  });
+
+  it("still guarantees a cancelled original slot whose tutor came from room-slot default", () => {
+    const studentRescheduleDates = new Map([["00001", new Set(["2026-09-03"])]]);
+    const payRows = materializeTutorMonthPayRows(
+      [
+        row({
+          rowKey: "00001:cancelled-123-2026-09-03-rule:rule-1",
+          studentId: "00001",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "取消",
+          _makeupFromDates: studentRescheduleDates.get("00001"),
+          _overrides: {},
+          _scheduleRuleId: "rule-1",
+        }),
+      ],
+      "2026-09-04",
+      studentRescheduleDates,
+    );
+    expect(payRows).toHaveLength(1);
+    expect(payRows[0]?.zeroAttendanceGuarantee).toBe(true);
+  });
+
+  it("still guarantees Pending makeup slots even when a slot tutor override exists", () => {
+    const studentRescheduleDates = new Map([["00001", new Set(["2026-09-03"])]]);
+    const payRows = materializeTutorMonthPayRows(
+      [
+        row({
+          rowKey: "00001:cancelled-123-2026-09-03-rule:rule-1",
+          studentId: "00001",
+          grade: "F3",
+          attended: false,
+          dateIso: "2026-09-03",
+          lessonType: "Pending makeup",
+          _makeupFromDates: studentRescheduleDates.get("00001"),
+          _overrides: { "slot:rule-1:2026-09-03": { tutor: "Samuel" } },
+          _scheduleRuleId: "rule-1",
+        }),
+      ],
+      "2026-09-04",
+      studentRescheduleDates,
+    );
+    expect(payRows).toHaveLength(1);
+    expect(payRows[0]?.zeroAttendanceGuarantee).toBe(true);
   });
 });
 
