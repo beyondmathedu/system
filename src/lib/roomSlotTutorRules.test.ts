@@ -99,4 +99,58 @@ describe("resolveRoomSlotTutorForDate", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("lets a one-date TBD rule suppress the slot default and restore it the next day", () => {
+    const withTbd: RoomSlotTutorRule[] = [
+      {
+        id: "1",
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        tutor_name: "Samuel",
+        effective_date: "2026-05-01",
+      },
+      {
+        id: "2",
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        tutor_name: "TBD",
+        effective_date: "2026-12-22",
+      },
+      {
+        id: "3",
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        tutor_name: "Samuel",
+        effective_date: "2026-12-29",
+      },
+    ];
+
+    expect(
+      resolveRoomSlotTutorForDate(withTbd, {
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        dateIso: "2026-12-15",
+      }),
+    ).toBe("Samuel");
+    expect(
+      resolveRoomSlotTutorForDate(withTbd, {
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        dateIso: "2026-12-22",
+      }),
+    ).toBe("TBD");
+    expect(
+      resolveRoomSlotTutorForDate(withTbd, {
+        room: "B",
+        weekday: "二",
+        time: "06:00 PM",
+        dateIso: "2026-12-29",
+      }),
+    ).toBe("Samuel");
+  });
 });

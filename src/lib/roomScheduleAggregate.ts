@@ -506,6 +506,8 @@ export type TutorMonthLessonRow = {
   _overrides?: Record<string, unknown>;
   /** Schedule rule id for stale-override detection in materializeTutorMonthPayRows. */
   _scheduleRuleId?: string;
+  /** True when hidden by a student inactive/graduated visibility period (never guarantees). */
+  _hiddenFromPeriods?: boolean;
   /**
    * Past/today room+time had this tutor scheduled, but every student in that slot was unticked.
    * Counts as 1× Single Student Rate with student count 0.
@@ -641,6 +643,7 @@ async function fetchTutorMonthLessonRowsUncached(
         /** Reschedule from-dates for stale-override detection in materializeTutorMonthPayRows. */
         _makeupFromDates: makeupFromDatesByStudentId.get(st.id),
         _overrides: state.overrides ?? {},
+        _hiddenFromPeriods: hidden,
         _scheduleRuleId: r.scheduleRuleId,
       });
     }

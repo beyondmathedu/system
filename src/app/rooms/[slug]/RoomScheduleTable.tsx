@@ -713,23 +713,23 @@ export default function RoomScheduleTable({
       // Also write the recurring room-slot default for this room/weekday/time.
       // Per-date overrides alone can disappear after scrub / rule-id changes; without a
       // slot default the UI falls through to empty schedule tutors → TBD the next day.
-      if (nextTutor !== "TBD") {
-        const weekday = weekdayCnFromIsoDate(row.dateIso);
-        const slotRes = await fetch("/api/room-slot-tutor-rules", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            room: row.room,
-            weekday,
-            time: row.time,
-            tutorName: nextTutor,
-            effectiveDate: row.dateIso,
-          }),
-        });
-        if (!slotRes.ok) {
-          const json = (await slotRes.json().catch(() => ({}))) as { error?: string };
-          throw new Error(json.error || "Failed to save room-slot tutor default");
-        }
+      // TBD is a valid per-date default (holiday / early dismissal) so empty slots do
+      // not auto-assign a tutor or mint a 0·Single guarantee.
+      const weekday = weekdayCnFromIsoDate(row.dateIso);
+      const slotRes = await fetch("/api/room-slot-tutor-rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room: row.room,
+          weekday,
+          time: row.time,
+          tutorName: nextTutor,
+          effectiveDate: row.dateIso,
+        }),
+      });
+      if (!slotRes.ok) {
+        const json = (await slotRes.json().catch(() => ({}))) as { error?: string };
+        throw new Error(json.error || "Failed to save room-slot tutor default");
       }
       await revalidateScheduleCachesNow("schedule");
       router.refresh();

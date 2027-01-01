@@ -85,6 +85,27 @@ export function tutorMonthSlotKey(dateIso: string, time: string, room: string): 
 }
 
 /**
+ * A `取消` row whose student was moved away from this original date is not an
+ * actively rostered lesson for the tutor. Excluding these rows prevents a fully
+ * rescheduled-away slot (e.g. holiday early dismissal where nobody attends and
+ * no tutor is present) from minting a 0·Single guarantee from a room-slot or
+ * schedule-rule tutor default. Rows hidden by a student inactive/graduated
+ * visibility period are likewise not actively rostered.
+ *
+ * `Pending makeup` (student on leave, makeup not yet scheduled) is deliberately
+ * NOT treated as cancelled-away — the tutor is still rostered and guaranteed.
+ */
+function isRescheduledAwayCancelledRow(
+  r: TutorMonthLessonRow,
+  makeupFromDatesByStudentId?: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  if (r._hiddenFromPeriods) return true;
+  if (r.lessonType !== "取消") return false;
+  const dates = makeupFromDatesByStudentId?.get(r.studentId) ?? r._makeupFromDates;
+  return Boolean(dates?.has(r.dateIso));
+}
+
+/**
  * A cancelled/moved original row whose tutor came ONLY from a stale slot/date
  * override (rescheduled away) must not mint a 0·Single guarantee for that tutor.
  *
@@ -151,12 +172,18 @@ export function materializeTutorMonthPayRows(
 
   const out: TutorMonthLessonRow[] = [];
   for (const [, list] of bySlot) {
-    const attended = list.filter((r) => r.attended);
+    // Exclude students whose original lesson was rescheduled away from this slot.
+    // If nobody remains rostered here, no tutor turned up and no guarantee applies.
+    const rostered = list.filter(
+      (r) => !isRescheduledAwayCancelledRow(r, makeupFromDatesByStudentId),
+    );
+    if (rostered.length === 0) continue;
+    const attended = rostered.filter((r) => r.attended);
     if (attended.length > 0) {
       out.push(...attended);
       continue;
     }
-    const sample = list[0];
+    const sample = rostered[0];
     if (!sample) continue;
     if (!today || sample.dateIso > today) continue;
     // A rescheduled-away original slot must never pay a 0·Single guarantee on a
