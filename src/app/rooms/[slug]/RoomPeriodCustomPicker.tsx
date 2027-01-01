@@ -56,7 +56,7 @@ export default function RoomPeriodCustomPicker({
     const fromYear = from.slice(0, 4);
     const fromMonth = Number(from.slice(5, 7));
     const url = `${basePath}?year=${Number(fromYear)}&month=${fromMonth}&period=custom&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&allowPast=1`;
-    window.location.href = url;
+    window.location.assign(url);
   }
 
   const firstDay = new Date(viewYear, viewMonth - 1, 1);
