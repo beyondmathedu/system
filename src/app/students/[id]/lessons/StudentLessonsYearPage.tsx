@@ -92,6 +92,7 @@ import {
   scheduleRowSlotKey,
   upsertRescheduleEntry,
 } from "@/lib/rescheduleEntryNormalize";
+import { rescheduleInvalidatesOriginalSlotTutorOverride } from "@/lib/rescheduleSlotTutorOverride";
 import {
   deleteRescheduleEntryAndAttendance,
   deleteExtraEntryAndAttendance,
@@ -2380,10 +2381,10 @@ export function StudentLessonsYearPage({
         rescheduleEntriesRef.current = nextList;
         window.localStorage.setItem(RESCHEDULE_STORAGE_KEY, JSON.stringify(nextList));
         persistYearState({ rescheduleEntries: nextList });
-        const nextOverrides = clearLessonSlotOrDateOverride(overridesRef.current, {
-          dateIso: originalDate,
-          scheduleRuleId: payload.scheduleRuleId,
-          otherScheduleRuleIdsOnDate: ruleIdsOnDate,
+        const nextOverrides = rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
+          fromDate: originalDate,
+          fromScheduleRuleId: payload.scheduleRuleId,
+          regularSlotCountOnFromDate: ruleIdsOnDate.length,
         });
         persistOverrides(nextOverrides);
       } else if (
@@ -2577,10 +2578,10 @@ export function StudentLessonsYearPage({
             },
             regularSlotCountOnDate(originalDate),
           );
-          nextOverrides = clearLessonSlotOrDateOverride(nextOverrides, {
-            dateIso: originalDate,
-            scheduleRuleId: scheduleRow.scheduleRuleId,
-            otherScheduleRuleIdsOnDate: scheduleRuleIdsOnDate(originalDate),
+          nextOverrides = rescheduleInvalidatesOriginalSlotTutorOverride(nextOverrides, {
+            fromDate: originalDate,
+            fromScheduleRuleId: scheduleRow.scheduleRuleId,
+            regularSlotCountOnFromDate: scheduleRuleIdsOnDate(originalDate).length,
           });
         } else if (scheduleRoomsMatch(finalRoom, scheduleRow.baseRoom)) {
           nextOverrides = clearLessonSlotOrDateOverride(nextOverrides, {
@@ -2687,10 +2688,10 @@ export function StudentLessonsYearPage({
         persistYearState({ rescheduleEntries: nextList });
 
         persistOverrides(
-          clearLessonSlotOrDateOverride(overridesRef.current, {
-            dateIso: originalDate,
-            scheduleRuleId: scheduleRow.scheduleRuleId,
-            otherScheduleRuleIdsOnDate: scheduleRuleIdsOnDate(originalDate),
+          rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
+            fromDate: originalDate,
+            fromScheduleRuleId: scheduleRow.scheduleRuleId,
+            regularSlotCountOnFromDate: scheduleRuleIdsOnDate(originalDate).length,
           }),
         );
       } else if (scheduleRoomsMatch(finalRoom, scheduleRow.baseRoom)) {
@@ -4106,14 +4107,18 @@ export function StudentLessonsYearPage({
                             persistYearState({ extraEntries: nextExtraEntries });
                           }
 
-                          const restOverrides = { ...overrides };
-                          delete restOverrides[from];
-                          setOverrides(restOverrides);
+                          const nextOverrides = rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
+                            fromDate: from,
+                            fromScheduleRuleId: fromSlot.fromScheduleRuleId,
+                            regularSlotCountOnFromDate: regularSlotCountOnDate(from),
+                          });
+                          overridesRef.current = nextOverrides;
+                          setOverrides(nextOverrides);
                           window.localStorage.setItem(
                             OVERRIDES_STORAGE_KEY,
-                            JSON.stringify(restOverrides),
+                            JSON.stringify(nextOverrides),
                           );
-                          persistYearState({ overrides: restOverrides });
+                          persistYearState({ overrides: nextOverrides });
 
                           setSelectionError("Saved.");
                           setEditSaveStatus("Saved.");
@@ -4222,7 +4227,12 @@ export function StudentLessonsYearPage({
                               RESCHEDULE_STORAGE_KEY,
                               JSON.stringify(nextList),
                             );
-                            persistYearState({ rescheduleEntries: nextList });
+                            overridesRef.current = rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
+                              fromDate: from,
+                              fromScheduleRuleId: fromSlot.fromScheduleRuleId,
+                              regularSlotCountOnFromDate: regularSlotCountOnDate(from),
+                            });
+                            persistYearState({ overrides: overridesRef.current });
                             setSelectionError("Saved.");
                             setEditSaveStatus("Saved.");
                             window.setTimeout(() => {

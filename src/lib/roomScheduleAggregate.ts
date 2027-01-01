@@ -499,6 +499,12 @@ export type TutorMonthLessonRow = {
   note: string;
   attended: boolean;
   sortTime: string;
+  /** Reschedule from-dates for stale-override detection in materializeTutorMonthPayRows. */
+  _makeupFromDates?: ReadonlySet<string>;
+  /** Slot overrides for stale-override detection in materializeTutorMonthPayRows. */
+  _overrides?: Record<string, unknown>;
+  /** Schedule rule id for stale-override detection in materializeTutorMonthPayRows. */
+  _scheduleRuleId?: string;
   /**
    * Past/today room+time had this tutor scheduled, but every student in that slot was unticked.
    * Counts as 1× Single Student Rate with student count 0.
@@ -546,12 +552,14 @@ async function fetchTutorMonthLessonRowsUncached(
       heldBackYears: heldBackYearsByStudentId[studentId],
     });
   const candidates: TutorMonthLessonRow[] = [];
+  const makeupFromDatesByStudentId = new Map<string, Set<string>>();
   const normalizedRecordsById = new Map<string, YearLessonRecord[]>();
   const hasTutorCandidateById = new Map<string, boolean>();
   for (const st of students) {
     const records = recordsFromBundleEntry(recMap.get(st.id));
     normalizedRecordsById.set(st.id, records);
     const state = stateMap.get(st.id) ?? emptyState();
+    makeupFromDatesByStudentId.set(st.id, rescheduleFromDates(state.rescheduleEntries));
     hasTutorCandidateById.set(st.id, hasTutorNameCandidate(records, state, nameSet, roomSlotTutorRules));
   }
 
@@ -611,6 +619,10 @@ async function fetchTutorMonthLessonRowsUncached(
         note: r.noteDisplay,
         attended,
         sortTime: r.sortTime,
+        /** Reschedule from-dates for stale-override detection in materializeTutorMonthPayRows. */
+        _makeupFromDates: makeupFromDatesByStudentId.get(st.id),
+        _overrides: state.overrides ?? {},
+        _scheduleRuleId: r.scheduleRuleId,
       });
     }
   }
@@ -621,7 +633,9 @@ async function fetchTutorMonthLessonRowsUncached(
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-  const out = sortAggregatedRoomRows(materializeTutorMonthPayRows(candidates, todayIso));
+  const out = sortAggregatedRoomRows(
+    materializeTutorMonthPayRows(candidates, todayIso, makeupFromDatesByStudentId),
+  );
   if (PERF_LOG_ENABLED) {
     const elapsedMs = Date.now() - perfStartedAt;
     const computeMs = Math.max(0, elapsedMs - perfDbElapsedMs);
