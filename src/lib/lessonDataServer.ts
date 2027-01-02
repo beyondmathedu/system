@@ -41,6 +41,7 @@ import {
 } from "@/lib/studentFeeTierSettings";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { chunkSizeForRowMultiplicity, fetchRowsInChunks } from "@/lib/supabaseBatchIn";
+import { expandFeeYearSnapshots } from "@/lib/studentFeeYearSnapshot";
 import {
   buildStudentInactivePeriodsById,
   normalizeOptionalIsoDate,
@@ -786,15 +787,7 @@ export async function loadFeeRecordBootstrap(
       ? loadLessonMetricsBatchServer(supabase, ids, sheetYear)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? loadStudentMonthlyFeeRecordsForRangesServer(
-          supabase,
-          feeSheetYears(sheetYear).map((year) => ({
-            year,
-            monthFrom: feeSheetStartMonthForYear(year),
-            monthTo: year === sheetYear ? currentMonth : 12,
-          })),
-          ids,
-        )
+      ? loadFeeRowsForSheetPeriod(supabase, sheetYear, currentMonth, ids)
       : Promise.resolve([] as FeeRecordBootstrapRow[]),
     ids.length ? loadLessonScheduleRecordsBatchServer(supabase, ids) : Promise.resolve({}),
     loadFeeYearStatesForYearsServer(supabase, ids, sheetYear),
@@ -948,6 +941,72 @@ async function loadFeeYearStatesForYearsServer(
   return out;
 }
 
+async function loadFeeRowsForSheetPeriod(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  sheetYear: number,
+  sheetMonth: number,
+  studentIds: string[],
+): Promise<FeeRecordBootstrapRow[]> {
+  const years = feeSheetYears(sheetYear);
+
+  // Locked prior-year snapshots replace hundreds of historical monthly rows
+  // with one compact row per student per year. The current sheet year is always
+  // read from raw monthly records so live edits remain immediate.
+  const snapshotRowsByYear: Record<number, FeeRecordBootstrapRow[]> = {};
+  let snapshotTableAvailable = false;
+  const priorYears = years.filter((y) => y < sheetYear);
+  if (priorYears.length) {
+    const snapRes = await supabase
+      .from("student_fee_year_snapshots")
+      .select("year, student_id, months")
+      .in("year", priorYears);
+    if (snapRes.error) {
+      if (!isMissingFeeYearSnapshotTableError(snapRes.error.message)) {
+        throw new Error(snapRes.error.message);
+      }
+    } else {
+      snapshotTableAvailable = true;
+      const expanded = expandFeeYearSnapshots(
+        (snapRes.data ?? []) as Array<{
+          year: number;
+          student_id: string;
+          months: Record<string, Record<string, unknown>> | null;
+        }>,
+      );
+      for (const row of expanded) {
+        if (!snapshotRowsByYear[row.year]) snapshotRowsByYear[row.year] = [];
+        snapshotRowsByYear[row.year].push(row);
+      }
+    }
+  }
+
+  // A year counts as fully locked only when every student in this sheet has a
+  // snapshot row. Otherwise fall back to raw monthly records for that year so
+  // an incomplete / stale lock can never hide fee rows.
+  const lockedYears = new Set<number>();
+  if (snapshotTableAvailable && studentIds.length) {
+    for (const year of priorYears) {
+      const byStudent = new Set((snapshotRowsByYear[year] ?? []).map((r) => r.student_id));
+      if (studentIds.every((id) => byStudent.has(id))) lockedYears.add(year);
+    }
+  }
+
+  const ranges = years
+    .filter((year) => !lockedYears.has(year))
+    .map((year) => ({
+      year,
+      monthFrom: feeSheetStartMonthForYear(year),
+      monthTo: year === sheetYear ? sheetMonth : 12,
+    }));
+  const rawFeeRows = studentIds.length
+    ? await loadStudentMonthlyFeeRecordsForRangesServer(supabase, ranges, studentIds)
+    : [];
+  return [
+    ...rawFeeRows,
+    ...years.flatMap((year) => (lockedYears.has(year) ? snapshotRowsByYear[year] : [])),
+  ];
+}
+
 async function loadFeeMonthPartUncached(
   sheetYear: number,
   sheetMonth: number,
@@ -956,16 +1015,16 @@ async function loadFeeMonthPartUncached(
   const supabase = getSupabaseAdmin();
   const feeStartMonth = feeSystemStartMonth1to12(sheetYear);
   const endMonthForPricing = sheetMonth - 1;
-  // Include every prior year so 2026 arrears are visible on a 2027 sheet.
-  const ranges = feeSheetYears(sheetYear).map((year) => ({
-    year,
-    monthFrom: feeSheetStartMonthForYear(year),
-    monthTo: year === sheetYear ? sheetMonth : 12,
-  }));
-  const feeRows = studentIds.length
-    ? await loadStudentMonthlyFeeRecordsForRangesServer(supabase, ranges, studentIds)
-    : [];
+  const feeRows = await loadFeeRowsForSheetPeriod(supabase, sheetYear, sheetMonth, studentIds);
   return { feeRows, feeStartMonth, endMonthForPricing };
+}
+
+function isMissingFeeYearSnapshotTableError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("student_fee_year_snapshots") &&
+    (m.includes("does not exist") || m.includes("schema cache") || m.includes("could not find"))
+  );
 }
 
 function loadFeeYearCoreCached(sheetYear: number): Promise<FeeRecordYearCore> {
