@@ -953,7 +953,6 @@ async function loadFeeRowsForSheetPeriod(
   // with one compact row per student per year. The current sheet year is always
   // read from raw monthly records so live edits remain immediate.
   const snapshotRowsByYear: Record<number, FeeRecordBootstrapRow[]> = {};
-  let snapshotTableAvailable = false;
   const priorYears = years.filter((y) => y < sheetYear);
   if (priorYears.length) {
     const snapRes = await supabase
@@ -965,7 +964,6 @@ async function loadFeeRowsForSheetPeriod(
         throw new Error(snapRes.error.message);
       }
     } else {
-      snapshotTableAvailable = true;
       const expanded = expandFeeYearSnapshots(
         (snapRes.data ?? []) as Array<{
           year: number;
@@ -980,16 +978,13 @@ async function loadFeeRowsForSheetPeriod(
     }
   }
 
-  // A year counts as fully locked only when every student in this sheet has a
-  // snapshot row. Otherwise fall back to raw monthly records for that year so
-  // an incomplete / stale lock can never hide fee rows.
-  const lockedYears = new Set<number>();
-  if (snapshotTableAvailable && studentIds.length) {
-    for (const year of priorYears) {
-      const byStudent = new Set((snapshotRowsByYear[year] ?? []).map((r) => r.student_id));
-      if (studentIds.every((id) => byStudent.has(id))) lockedYears.add(year);
-    }
-  }
+  // `lock_fee_year_snapshot(year)` rebuilds every row for that year in one
+  // atomic transaction, so any snapshot rows for a prior year mean that year
+  // is fully locked. Students without a 2026 snapshot had no 2026 fee records
+  // at lock time (e.g. students enrolled in 2027).
+  const lockedYears = new Set<number>(
+    priorYears.filter((year) => (snapshotRowsByYear[year]?.length ?? 0) > 0),
+  );
 
   const ranges = years
     .filter((year) => !lockedYears.has(year))
