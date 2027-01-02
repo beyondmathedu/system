@@ -4246,12 +4246,24 @@ export function StudentLessonsYearPage({
                               RESCHEDULE_STORAGE_KEY,
                               JSON.stringify(nextList),
                             );
-                            overridesRef.current = rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
+                            const nextOverrides = rescheduleInvalidatesOriginalSlotTutorOverride(overridesRef.current, {
                               fromDate: from,
                               fromScheduleRuleId: fromSlot.fromScheduleRuleId,
                               regularSlotCountOnFromDate: regularSlotCountOnDate(from),
                             });
-                            persistYearState({ overrides: overridesRef.current });
+                            overridesRef.current = nextOverrides;
+                            setOverrides(nextOverrides);
+                            window.localStorage.setItem(
+                              OVERRIDES_STORAGE_KEY,
+                              JSON.stringify(nextOverrides),
+                            );
+                            // Both the pending reschedule entry and the cleared
+                            // tutor override must be dirty; otherwise the entry
+                            // only lives in React state and vanishes on refresh.
+                            persistYearState({
+                              rescheduleEntries: nextList,
+                              overrides: nextOverrides,
+                            });
                             setSelectionError("Saved.");
                             setEditSaveStatus("Saved.");
                             window.setTimeout(() => {
