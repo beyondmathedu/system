@@ -468,9 +468,17 @@ export async function loadStudentMonthlyFeeRecordsForRangesServer(
   const usable = ranges.filter((r) => r.monthTo >= r.monthFrom);
   if (!usable.length) return [];
 
+  // PostgREST caps a single response at 1000 rows. With 8–9 months per range
+  // and ~432 students, the default 160-id chunk can request >1000 rows and
+  // silently truncate later student_ids (e.g. F.6 students in 2027 arrears).
+  // Keep each (chunk × range) query safely below 1000 rows.
+  const maxRowsPerRange = usable.reduce((sum, r) => sum + (r.monthTo - r.monthFrom + 1), 0);
+  const safeChunkSize = Math.max(1, Math.min(160, Math.floor(950 / Math.max(1, maxRowsPerRange))));
+
   async function loadWithSelect(select: string) {
     const { data, error } = await fetchRowsInChunks<Record<string, unknown>>({
       ids: studentIds,
+      chunkSize: safeChunkSize,
       concurrency: 8,
       query: async (chunk) => {
         const results = await Promise.all(
