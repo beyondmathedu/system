@@ -1940,8 +1940,8 @@ export function StudentLessonsYearPage({
       const wd = weekdayFromIsoDate(pending ? fromDate : String(entry.date ?? "").trim());
       const timeOpts = wd === "六" ? SATURDAY_TIME_SUGGESTIONS : WEEKDAY_TIME_SUGGESTIONS;
       setEditForm({
-        timePreset: timeOpts.includes(entry.time) ? entry.time : timeOpts[0],
-        timeCustom: timeOpts.includes(entry.time) ? "" : entry.time,
+        timePreset: pending || timeOpts.includes(entry.time) ? timeOpts[0] : entry.time,
+        timeCustom: !pending && !timeOpts.includes(entry.time) ? entry.time : "",
         room: resolveScheduleRoomPickerValue(entry.room, ROOM_GROUPS[0], registry),
         doubleEnabled: false,
       });
@@ -1966,13 +1966,12 @@ export function StudentLessonsYearPage({
       );
       setToLessonDate(isPendingRescheduleEntry(entry) ? "" : entry.toDate);
       setLockFromLessonDate(true);
-      const wd = weekdayFromIsoDate(
-        isPendingRescheduleEntry(entry) ? entry.fromDate : entry.toDate,
-      );
+      const isPendingEntry = isPendingRescheduleEntry(entry);
+      const wd = weekdayFromIsoDate(isPendingEntry ? entry.fromDate : entry.toDate);
       const timeOpts = wd === "六" ? SATURDAY_TIME_SUGGESTIONS : WEEKDAY_TIME_SUGGESTIONS;
       setEditForm({
-        timePreset: timeOpts.includes(entry.time) ? entry.time : timeOpts[0],
-        timeCustom: timeOpts.includes(entry.time) ? "" : entry.time,
+        timePreset: isPendingEntry || timeOpts.includes(entry.time) ? timeOpts[0] : entry.time,
+        timeCustom: !isPendingEntry && !timeOpts.includes(entry.time) ? entry.time : "",
         room: resolveScheduleRoomPickerValue(entry.room, ROOM_GROUPS[0], registry),
         doubleEnabled: false,
       });
@@ -1983,7 +1982,9 @@ export function StudentLessonsYearPage({
     setEditingRescheduleId(opts?.editingId ?? null);
     setFromLessonDate(opts?.fromDate ?? "");
     setFromOriginalLessonKey(opts?.row?.rowKind === "normal" ? originalLessonSlotKey(opts.row) : "");
-    setToLessonDate(opts?.toDate ?? toHkIsoDateFromMs(Date.now()));
+    setToLessonDate(
+      opts?.toDate ?? (opts?.row ? "" : toHkIsoDateFromMs(Date.now())),
+    );
     setLockFromLessonDate(opts?.lockFrom ?? false);
     if (opts?.row?.rowKind === "normal") {
       const wd = weekdayFromIsoDate(opts.row.date);
@@ -2148,6 +2149,12 @@ export function StudentLessonsYearPage({
         const entry = extraEntries.find((e) => String(e.id) === String(row.extraEntryId));
         if (!entry) {
           setSelectionError("Cannot find that Extra lesson entry.");
+          return;
+        }
+        // A cancelled / pending makeup extra row is edited via the classic
+        // reschedule panel (which understands `originDate` and `pending`).
+        if (entry.pending || String(entry.originDate ?? "").trim()) {
+          openClassicReschedulePanel({ row });
           return;
         }
         const { timePreset, timeCustom } = pickTimePreset(entry.time, weekdayFromIsoDate(entry.date));
@@ -2924,10 +2931,20 @@ export function StudentLessonsYearPage({
     () => (toLessonDate ? weekdayFromIsoDate(toLessonDate) : ""),
     [toLessonDate],
   );
+  const editingPendingReschedule = useMemo(() => {
+    if (editingExtraId) {
+      const entry = extraEntries.find((e) => String(e.id) === String(editingExtraId));
+      return Boolean(entry && (entry.pending || !String(entry.date ?? "").trim()));
+    }
+    if (!editingRescheduleId) return false;
+    const entry = rescheduleEntryById.get(editingRescheduleId);
+    return Boolean(entry && isPendingRescheduleEntry(entry));
+  }, [editingExtraId, extraEntries, editingRescheduleId, rescheduleEntryById]);
   const editTimeOptions = useMemo(() => {
+    if (editingPendingReschedule && !editWeekday) return [...WEEKDAY_TIME_SUGGESTIONS, ...SATURDAY_TIME_SUGGESTIONS];
     if (editWeekday === "六") return SATURDAY_TIME_SUGGESTIONS;
     return WEEKDAY_TIME_SUGGESTIONS;
-  }, [editWeekday]);
+  }, [editWeekday, editingPendingReschedule]);
 
   function applyEditDefaultsForDate(iso: string) {
     const wd = weekdayFromIsoDate(iso);
@@ -3811,7 +3828,9 @@ export function StudentLessonsYearPage({
 
                   {reschedulePanelMode === "reschedule" ? (
                     <label className="block">
-                      <span className="mb-1 block text-sm font-semibold text-slate-700">New Date</span>
+                      <span className="mb-1 block text-sm font-semibold text-slate-700">
+                        New Date{editingPendingReschedule ? " (fill to complete makeup)" : ""}
+                      </span>
                       <input
                         type="date"
                         min={yearMin}
@@ -4991,6 +5010,13 @@ export function StudentLessonsYearPage({
                   setEditingExtraId(null);
                   if (selectedRowIds.length === 1) {
                     const row = scheduleRowById.get(selectedRowIds[0]);
+                    // Pending makeup rows are completed via the Reschedule form.
+                    if (row?.rowKind === "cancelled_original" || row?.lessonType === TYPE_PENDING) {
+                      setSelectionError(
+                        "This lesson is already pending makeup — use Reschedule to set the makeup date/time.",
+                      );
+                      return;
+                    }
                     if (row?.extraEntryId && row.rowKind === "normal") {
                       const entry = extraEntries.find((e) => String(e.id) === String(row.extraEntryId));
                       if (!entry) {

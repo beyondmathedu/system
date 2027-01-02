@@ -130,6 +130,7 @@ function mapCoreRowToStudentRow(
   let rescheduleEntryId: string | undefined;
   let extraEntryId: string | undefined;
   let pendingMakeupLabel: string | undefined;
+  let pendingMakeupRow = false;
 
   if (core.rowKind === "reschedule") {
     if (core.rowId.startsWith("extra-")) {
@@ -157,6 +158,7 @@ function mapCoreRowToStudentRow(
       const entry = state.extraEntries.find((e) => e.id === extraEntryId);
       if (entry?.pending) {
         pendingMakeupLabel = formatPendingMakeupReminder(entry.date, hkTodayYmd);
+        pendingMakeupRow = true;
       }
     } else {
       const cancelledMatch = parseCancelledOriginalRowId(core.rowId);
@@ -165,6 +167,7 @@ function mapCoreRowToStudentRow(
         const entry = state.rescheduleEntries.find((e) => e.id === rescheduleEntryId);
         if (entry?.pending) {
           pendingMakeupLabel = formatPendingMakeupReminder(entry.fromDate, hkTodayYmd);
+          pendingMakeupRow = true;
         }
       }
     }
@@ -198,7 +201,7 @@ function mapCoreRowToStudentRow(
     room: core.room,
     tutor: tutor.toString(),
     lessonSummary: lessonSummary.toString(),
-    lessonType: coreLessonTypeToUi(core.lessonType),
+    lessonType: pendingMakeupRow ? TYPE_PENDING : coreLessonTypeToUi(core.lessonType),
     rowKind: core.rowKind,
     rowId: core.rowId,
     attendanceKey: core.attendanceKey,
