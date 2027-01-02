@@ -23,7 +23,10 @@ import {
   SCHEDULE_CACHE_TAG_DAY_TIMETABLE,
 } from "@/lib/scheduleCacheTags";
 import { loadStudentsGradeContext } from "@/lib/studentsGradeContext.server";
-import { fetchRowsInChunks } from "@/lib/supabaseBatchIn";
+import {
+  chunkSizeForRowMultiplicity,
+  fetchRowsInChunks,
+} from "@/lib/supabaseBatchIn";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import type { YearLessonRecord, YearLessonState } from "@/lib/yearScheduleCore";
 
@@ -132,6 +135,7 @@ async function loadYearStatesForStudentIds(
   const windowYears = lessonYearStateWindowYears(year);
   const { data: stateRows, error: stateErr } = await fetchRowsInChunks({
     ids: studentIds,
+    chunkSize: chunkSizeForRowMultiplicity(windowYears.length),
     concurrency: 8,
     query: (chunk) =>
       supabase
