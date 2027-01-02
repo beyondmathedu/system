@@ -40,7 +40,7 @@ import {
   loadStudentFeeTierSettingsAdmin,
 } from "@/lib/studentFeeTierSettings";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { fetchRowsInChunks } from "@/lib/supabaseBatchIn";
+import { chunkSizeForRowMultiplicity, fetchRowsInChunks } from "@/lib/supabaseBatchIn";
 import {
   buildStudentInactivePeriodsById,
   normalizeOptionalIsoDate,
@@ -468,12 +468,11 @@ export async function loadStudentMonthlyFeeRecordsForRangesServer(
   const usable = ranges.filter((r) => r.monthTo >= r.monthFrom);
   if (!usable.length) return [];
 
-  // PostgREST caps a single response at 1000 rows. With 8–9 months per range
-  // and ~432 students, the default 160-id chunk can request >1000 rows and
-  // silently truncate later student_ids (e.g. F.6 students in 2027 arrears).
-  // Keep each (chunk × range) query safely below 1000 rows.
-  const maxRowsPerRange = usable.reduce((sum, r) => sum + (r.monthTo - r.monthFrom + 1), 0);
-  const safeChunkSize = Math.max(1, Math.min(160, Math.floor(950 / Math.max(1, maxRowsPerRange))));
+  // PostgREST caps a single response at 1000 rows. Keep each (chunk × range)
+  // query below the cap so later student_ids cannot be silently truncated in
+  // 2027/2028/2029 sheets (which aggregate 8–44 months of fee history).
+  const rowsPerStudent = usable.reduce((sum, r) => sum + (r.monthTo - r.monthFrom + 1), 0);
+  const safeChunkSize = chunkSizeForRowMultiplicity(rowsPerStudent);
 
   async function loadWithSelect(select: string) {
     const { data, error } = await fetchRowsInChunks<Record<string, unknown>>({

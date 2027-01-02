@@ -31,7 +31,7 @@ import {
   isMissingFeeRecordColumnError,
   normalizeFeeRecordRow,
 } from "@/lib/studentMonthlyFeeRecordsCompat";
-import { fetchRowsInChunks } from "@/lib/supabaseBatchIn";
+import { chunkSizeForRowMultiplicity, fetchRowsInChunks } from "@/lib/supabaseBatchIn";
 import { supabase } from "@/lib/supabase";
 import { canonicalScheduleRoomLabel } from "@/lib/dayTimetableShared";
 import {
@@ -213,6 +213,7 @@ export async function loadLessonYearStatesBatch(studentIds: string[], year: numb
   const windowYears = lessonYearStateWindowYears(year);
   const { data, error } = await fetchRowsInChunks({
     ids: studentIds,
+    chunkSize: chunkSizeForRowMultiplicity(windowYears.length),
     query: (chunk) =>
       supabase
         .from("student_lessons_year_state")
@@ -611,9 +612,13 @@ export async function loadStudentMonthlyFeeRecordsInMonthRange(params: {
   const { studentIds, year, monthFrom, monthTo } = params;
   if (!studentIds.length || monthTo < monthFrom) return [];
 
+  const monthCount = monthTo - monthFrom + 1;
+  const safeChunkSize = chunkSizeForRowMultiplicity(monthCount);
+
   async function loadWithSelect(select: string) {
     const { data, error } = await fetchRowsInChunks<Record<string, unknown>>({
       ids: studentIds,
+      chunkSize: safeChunkSize,
       query: async (chunk) => {
         const result = await supabase
           .from("student_monthly_fee_records")
