@@ -996,10 +996,18 @@ async function loadFeeRowsForSheetPeriod(
   const rawFeeRows = studentIds.length
     ? await loadStudentMonthlyFeeRecordsForRangesServer(supabase, ranges, studentIds)
     : [];
-  return [
-    ...rawFeeRows,
-    ...years.flatMap((year) => (lockedYears.has(year) ? snapshotRowsByYear[year] : [])),
-  ];
+  // Snapshots store every month present in the source table (including 2026/01–04,
+  // which are covered by the opening balance). Only expose months from the fee
+  // system start so arrears never double-count the opening period.
+  const minMonthByYear = new Map(years.map((year) => [year, feeSheetStartMonthForYear(year)]));
+  const snapshotFeeRows = years.flatMap((year) =>
+    lockedYears.has(year)
+      ? (snapshotRowsByYear[year] ?? []).filter(
+          (row) => row.month >= (minMonthByYear.get(year) ?? 1),
+        )
+      : [],
+  );
+  return [...rawFeeRows, ...snapshotFeeRows];
 }
 
 async function loadFeeMonthPartUncached(
