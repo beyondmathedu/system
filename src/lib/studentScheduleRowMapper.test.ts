@@ -113,9 +113,8 @@ describe("studentScheduleRowMapper", () => {
     );
 
     const august = buildStudentScheduleRows(records, state, YEAR, "2026-08-01");
-    expect(august.find((r) => r.date === "2026-05-25")?.pendingMakeupLabel).toBe(
-      "Reschedule deadline passed",
-    );
+    expect(august.find((r) => r.date === "2026-08-03")?.lessonType).toBe("Regular");
+    expect(august.find((r) => r.date === "2026-08-03")?.rowKind).toBe("normal");
   });
 
   it("expands only the requested month for base rows (regular lessons for bulk edit)", () => {

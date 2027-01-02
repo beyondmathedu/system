@@ -52,12 +52,14 @@ function mapCoreRowToDayRow(
   todayYmd: string,
 ): DayTimetableBuiltRow {
   let pendingMakeupLabel: string | undefined;
+  let pendingMakeupRow = false;
   if (row.rowKind === "cancelled_original") {
     if (row.rowId.startsWith("extra-cancelled-")) {
       const extraId = row.rowId.slice("extra-cancelled-".length);
       const entry = state.extraEntries.find((e) => String(e.id) === extraId);
       if (entry?.pending) {
         pendingMakeupLabel = formatPendingMakeupReminder(entry.date, todayYmd);
+        pendingMakeupRow = true;
       }
     } else {
       const cancelledMatch = parseCancelledOriginalRowId(row.rowId);
@@ -65,6 +67,7 @@ function mapCoreRowToDayRow(
         const entry = state.rescheduleEntries.find((e) => e.id === cancelledMatch.entryId);
         if (entry && isPendingRescheduleEntry(entry)) {
           pendingMakeupLabel = formatPendingMakeupReminder(entry.fromDate, todayYmd);
+          pendingMakeupRow = true;
         }
       }
     }
@@ -74,7 +77,7 @@ function mapCoreRowToDayRow(
     date: row.date,
     time: row.time || "待定",
     room: row.room,
-    lessonType: row.lessonType,
+    lessonType: pendingMakeupRow ? PENDING_MAKEUP_TYPE_LABEL : row.lessonType,
     tutorDisplay: row.tutorDisplay,
     noteDisplay: row.noteDisplay,
     pendingMakeupLabel,
